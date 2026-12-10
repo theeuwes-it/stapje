@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="referrer" content="no-referrer">
+    <title>Account verwijderen – Stapje</title>
+    <style>
+        :root {
+            --bg: #F4F6F4;
+            --fg: #1B1F1E;
+            --muted: #4A5552;
+            --accent: #2F6F62;
+            --on-accent: #FFFFFF;
+            --danger: #B3261E;
+            --on-danger: #FFFFFF;
+            --card: #FFFFFF;
+            --line: #D8DEDC;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #101413;
+                --fg: #E2E7E5;
+                --muted: #A9B4B1;
+                --accent: #8ED1C0;
+                --on-accent: #0B2A23;
+                --danger: #F2B8B5;
+                --on-danger: #601410;
+                --card: #181D1C;
+                --line: #2C3533;
+            }
+        }
+        html, body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--fg);
+            font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        main {
+            max-width: 46rem;
+            margin: 0 auto;
+            padding: 2rem 1.25rem 4rem;
+        }
+        h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .25rem; }
+        h2 { font-size: 1.2rem; margin: 2.25rem 0 .5rem; color: var(--accent); }
+        p, li { max-width: 65ch; }
+        ul, ol { padding-left: 1.25rem; }
+        li { margin: .2rem 0; }
+        a { color: var(--accent); }
+        .meta { color: var(--muted); margin: 0 0 1.5rem; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+        }
+        .card h2 { margin-top: 0; }
+        button {
+            font: inherit;
+            font-weight: 600;
+            border: 0;
+            border-radius: 999px;
+            padding: .6rem 1.25rem;
+            cursor: pointer;
+        }
+        button:disabled { opacity: .5; cursor: default; }
+        .primary { background: var(--accent); color: var(--on-accent); }
+        .danger { background: var(--danger); color: var(--on-danger); }
+        .plain { background: transparent; color: var(--accent); padding-left: .5rem; padding-right: .5rem; }
+        .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: 1rem; }
+        label.check { display: flex; gap: .6rem; align-items: flex-start; margin-top: .75rem; cursor: pointer; }
+        label.check input { margin-top: .35rem; width: 1.1rem; height: 1.1rem; flex: none; }
+        .error { color: var(--danger); font-weight: 600; }
+        .muted { color: var(--muted); }
+        [hidden] { display: none !important; }
+    </style>
+    <script src="supabase-config.js"></script>
+</head>
+<body>
+<main>
+    <h1>Account verwijderen</h1>
+    <p class="meta">Stapje, een app van Theeuwes IT</p>
+
+    <p>Heb je in Stapje ingelogd met Google om je telefoon en de website gelijk te houden? Dan kun je je account
+        en alle gegevens die bij je account op onze server staan hier verwijderen. Dat kan ook in de app of per
+        mail; zie hieronder.</p>
+
+    <section class="card" id="online" aria-live="polite">
+        <h2>Verwijderen op deze pagina</h2>
+
+        <div id="step-login" hidden>
+            <p>Log eerst in met hetzelfde Google-account als in Stapje. Zo weten we dat het jouw account is.
+                Je gaat daarna vanzelf terug naar deze pagina.</p>
+            <div class="actions">
+                <button type="button" class="primary" id="login">Inloggen met Google</button>
+            </div>
+        </div>
+
+        <div id="step-busy" hidden>
+            <p class="muted" id="busy-text">Even geduld...</p>
+        </div>
+
+        <div id="step-confirm" hidden>
+            <p>Ingelogd als <strong id="email"></strong>.</p>
+            <p>Je account en alles wat bij dit account op de server staat, worden meteen en definitief
+                verwijderd. Dit kun je niet ongedaan maken.</p>
+            <label class="check">
+                <input type="checkbox" id="understand">
+                <span>Ik begrijp dat mijn account en mijn gegevens op de server definitief worden verwijderd.</span>
+            </label>
+            <div class="actions">
+                <button type="button" class="danger" id="delete" disabled>Account definitief verwijderen</button>
+                <button type="button" class="plain" id="cancel">Annuleren</button>
+            </div>
+        </div>
+
+        <div id="step-done" hidden>
+            <p><strong>Je account is verwijderd.</strong> Alle gegevens van dit account zijn van de server
+                gehaald. Je hoeft verder niets te doen.</p>
+            <p class="muted">Op je telefoon of in een browser waar je Stapje gebruikte, staat nog een eigen
+                kopie. Zie hieronder hoe je die weghaalt.</p>
+        </div>
+
+        <div id="step-unavailable" hidden>
+            <p>Verwijderen via deze pagina is nu niet beschikbaar. Gebruik de app of stuur ons een mail,
+                zoals hieronder beschreven.</p>
+        </div>
+
+        <p class="error" id="error" role="alert" hidden></p>
+    </section>
+
+    <h2>Wat er wordt verwijderd</h2>
+    <ul>
+        <li>Je account: je e-mailadres, naam en profielfoto-adres van Google en het nummer van je account;</li>
+        <li>alle dagen die je hebt ingevuld: gewerkte uren, activiteiten, rust, cijfers en antwoorden;</li>
+        <li>je instellingen, zoals werkdagen, herinnering, eigen vragen en activiteiten;</li>
+        <li>je inlogsessies, zodat je op geen enkel apparaat meer ingelogd bent.</li>
+    </ul>
+    <p>Dit gebeurt meteen. Wij bewaren daarna niets van je account. Technische loggegevens van het inloggen,
+        zoals je IP-adres, en de automatische back-ups van de database bij onze hostingpartij Supabase kunnen nog
+        korte tijd bestaan. Die worden vanzelf gewist en wij gebruiken ze niet om je account terug te zetten.</p>
+
+    <h2>Wat er niet wordt verwijderd</h2>
+    <p>Stapje bewaart je gegevens ook op je eigen toestel, zodat de app zonder internet werkt. Die kopie
+        kunnen wij niet bereiken. Zo haal je hem weg:</p>
+    <ul>
+        <li><strong>Android-app:</strong> verwijder de app, of wis de gegevens van Stapje bij
+            <em>Instellingen → Apps → Stapje → Opslag</em>.</li>
+        <li><strong>Website:</strong> wis de websitegegevens van <em>theeuwes-it.github.io</em> in je browser.</li>
+    </ul>
+
+    <h2>Andere manieren</h2>
+    <p><strong>In de app.</strong> Open in de Android-app of op de website <em>Instellingen</em> en ga naar
+        <em>Account en synchronisatie</em>. Tik op <em>Account verwijderen</em> en bevestig. Zet het vinkje aan als
+        je ook de gegevens op dat apparaat wilt wissen.</p>
+    <p><strong>Per mail.</strong> Lukt het niet zelf? Stuur een mail naar <strong>info@theeuwes-it.nl</strong>
+        vanaf het e-mailadres waarmee je inlogt. We verwijderen je account dan binnen 30 dagen en laten je weten
+        wanneer dat is gebeurd.</p>
+
+    <h2>Geen account?</h2>
+    <p>Heb je Stapje gebruikt zonder in te loggen, dan staat er niets van jou op onze server. Je gegevens staan
+        alleen op je toestel of in je browser. Verwijder de app of wis de websitegegevens, dan zijn ze weg.</p>
+
+    <p class="muted">Meer over hoe Stapje met je gegevens omgaat, lees je in de
+        <a href="privacy.html">privacyverklaring</a>.</p>
+</main>
+
+<script>
+(function () {
+    "use strict";
+
+    var config = window.STAPJE_SUPABASE || {};
+    var baseUrl = (config.url || "").replace(/\/+$/, "");
+    var apiKey = config.publishableKey || "";
+    var VERIFIER_KEY = "stapje-verwijderen-verifier";
+    var pageUrl = window.location.origin + window.location.pathname;
+
+    // Het toegangsbewijs blijft alleen in het geheugen van deze pagina.
+    var accessToken = null;
+
+    var steps = ["login", "busy", "confirm", "done", "unavailable"];
+    function $(id) { return document.getElementById(id); }
+
+    function show(step, busyText) {
+        steps.forEach(function (s) { $("step-" + s).hidden = s !== step; });
+        if (busyText) $("busy-text").textContent = busyText;
+    }
+
+    function showError(message) {
+        var el = $("error");
+        el.textContent = message || "";
+        el.hidden = !message;
+    }
+
+    function base64Url(bytes) {
+        var s = "";
+        for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    async function startLogin() {
+        showError(null);
+        show("busy", "Je gaat naar Google...");
+        try {
+            var verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+            var hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+            sessionStorage.setItem(VERIFIER_KEY, verifier);
+            var params = new URLSearchParams({
+                provider: "google",
+                redirect_to: pageUrl,
+                code_challenge: base64Url(new Uint8Array(hash)),
+                code_challenge_method: "s256"
+            });
+            window.location.assign(baseUrl + "/auth/v1/authorize?" + params.toString());
+        } catch (e) {
+            show("login");
+            showError("Inloggen kon niet worden gestart. Probeer het in een andere browser, of gebruik de app.");
+        }
+    }
+
+    async function finishLogin(code) {
+        show("busy", "Bezig met inloggen...");
+        var verifier = sessionStorage.getItem(VERIFIER_KEY);
+        sessionStorage.removeItem(VERIFIER_KEY);
+        if (!verifier) {
+            show("login");
+            showError("Inloggen is verlopen. Probeer het opnieuw, in hetzelfde browservenster.");
+            return;
+        }
+        try {
+            var res = await fetch(baseUrl + "/auth/v1/token?grant_type=pkce", {
+                method: "POST",
+                headers: { "apikey": apiKey, "Content-Type": "application/json" },
+                body: JSON.stringify({ auth_code: code, code_verifier: verifier })
+            });
+            var body = await res.json().catch(function () { return {}; });
+            if (!res.ok || !body.access_token) {
+                throw new Error(body.error_description || body.msg || body.message || ("status " + res.status));
+            }
+            accessToken = body.access_token;
+            showError(null);
+            $("email").textContent = (body.user && body.user.email) || "je Google-account";
+            $("understand").checked = false;
+            $("delete").disabled = true;
+            show("confirm");
+        } catch (e) {
+            show("login");
+            showError("Inloggen is niet gelukt: " + e.message);
+        }
+    }
+
+    async function deleteAccount() {
+        if (!accessToken || !$("understand").checked) return;
+        showError(null);
+        show("busy", "Account wordt verwijderd...");
+        try {
+            var res = await fetch(baseUrl + "/rest/v1/rpc/delete_my_account", {
+                method: "POST",
+                headers: {
+                    "apikey": apiKey,
+                    "Authorization": "Bearer " + accessToken,
+                    "Content-Type": "application/json"
+                },
+                body: "{}"
+            });
+            if (!res.ok) {
+                var body = await res.json().catch(function () { return {}; });
+                throw new Error(body.message || ("status " + res.status));
+            }
+            accessToken = null;
+            show("done");
+        } catch (e) {
+            show("confirm");
+            showError("Verwijderen is niet gelukt: " + e.message +
+                ". Probeer het later opnieuw of mail naar info@theeuwes-it.nl.");
+        }
+    }
+
+    async function cancel() {
+        var token = accessToken;
+        accessToken = null;
+        showError(null);
+        show("login");
+        if (!token) return;
+        // Uitloggen op de server; mislukt dat, dan verloopt de sessie vanzelf.
+        try {
+            await fetch(baseUrl + "/auth/v1/logout?scope=local", {
+                method: "POST",
+                headers: { "apikey": apiKey, "Authorization": "Bearer " + token }
+            });
+        } catch (e) { /* niets aan te doen */ }
+    }
+
+    $("login").addEventListener("click", startLogin);
+    $("delete").addEventListener("click", deleteAccount);
+    $("cancel").addEventListener("click", cancel);
+    $("understand").addEventListener("change", function () {
+        $("delete").disabled = !this.checked;
+    });
+
+    if (!baseUrl || !apiKey || !window.crypto || !crypto.subtle) {
+        show("unavailable");
+        return;
+    }
+
+    // Terugkomst van Google: ?code=... (of een foutmelding in de query of na het #).
+    var query = new URLSearchParams(window.location.search);
+    var fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    var code = query.get("code");
+    var error = query.get("error_description") || query.get("error") ||
+        fragment.get("error_description") || fragment.get("error");
+    if (code || error) {
+        window.history.replaceState(null, "", window.location.pathname);
+    }
+    if (error) {
+        show("login");
+        showError("Inloggen is niet gelukt: " + error);
+    } else if (code) {
+        finishLogin(code);
+    } else {
+        show("login");
+    }
+})();
+</script>
+</body>
+</html>
