@@ -53,8 +53,12 @@ fun HomeScreen(
     val today = state.today
     val settings = state.settings
     val entries = state.entries
-    val pastDays = (1 until 14).map { today.minus(it, DateTimeUnit.DAY) }
-    val missing = pastDays.filter { ReminderLogic.isWorkday(it, settings) && it.toString() !in entries }
+    // Alleen de laatste 7 werkdagen tellen als "nog in te vullen"; eerdere dagen kun je via de
+    // datum in het formulier alsnog invullen.
+    val recentWorkdays = ReminderLogic.recentWorkdays(today, settings)
+    val missing = recentWorkdays.filter { it.toString() !in entries }
+    val daysBack = recentWorkdays.lastOrNull()?.let { today.toEpochDays() - it.toEpochDays() }?.toInt() ?: 7
+    val pastDays = (1..daysBack).map { today.minus(it, DateTimeUnit.DAY) }
 
     val weekStart = today.minus(today.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY).toString()
     val weekEntries = entries.values.filter { it.date >= weekStart && it.date <= today.toString() }
@@ -91,12 +95,14 @@ fun HomeScreen(
                 if (missing.isNotEmpty()) {
                     item { MissingCard(missing, today, onOpenDay) }
                 }
-                if (weekEntries.isNotEmpty()) {
-                    item { WeekCard(weekEntries, settings) }
+                if (entries.isNotEmpty()) {
+                    item { WeeklyAveragesCard(entries, settings, today, subtitle = weekSummary(weekEntries)) }
+                    item { WeekHeatmapCard(entries, settings, today) }
+                    item { MonthTrendCard(entries, settings, today) }
                 }
                 item {
                     Text(
-                        "Afgelopen twee weken",
+                        "Afgelopen dagen",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -224,17 +230,11 @@ private fun MissingCard(missing: List<LocalDate>, today: LocalDate, onOpenDay: (
     }
 }
 
-@Composable
-private fun WeekCard(weekEntries: List<DayEntry>, settings: Settings) {
+/** "Deze week 2 dagen gewerkt, 12 uur" */
+private fun weekSummary(weekEntries: List<DayEntry>): String {
     val hours = weekEntries.sumOf { it.hours }
     val worked = weekEntries.count { it.dayPart != DayPart.NIET_GEWERKT }
-    val weekScores = weekEntries.flatMap { it.scores.values }
-    val averages = settings.metricsIn(weekScores).joinToString(" · ") { m ->
-        "${m.name.lowercase()} ${formatOneDecimal(weekScores.mapNotNull { it[m.id] }.average())}"
-    }
-    Section("Deze week", subtitle = "$worked ${if (worked == 1) "dag" else "dagen"} gewerkt, ${formatHours(hours)} uur") {
-        if (averages.isNotEmpty()) Text("Gemiddeld: $averages", style = MaterialTheme.typography.bodyMedium)
-    }
+    return "Deze week $worked ${if (worked == 1) "dag" else "dagen"} gewerkt, ${formatHours(hours)} uur"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
