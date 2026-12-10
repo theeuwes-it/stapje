@@ -40,6 +40,12 @@ fun formatTime(hour: Int, minute: Int): String =
 fun LocalDate.longLabel(): String =
     "${DAY_NAMES[dayOfWeek.isoDayNumber - 1]} $day ${MONTHS[month.number - 1]}"
 
+/** "1 dec" */
+fun LocalDate.shortLabel(): String = "$day ${MONTHS[month.number - 1].take(3)}"
+
+/** "di 1 dec" */
+fun LocalDate.shortDayLabel(): String = "${DAY_SHORT[dayOfWeek.isoDayNumber - 1]} ${shortLabel()}"
+
 fun String.capitalized(): String = replaceFirstChar { it.uppercase() }
 
 /** "Vandaag", "Gisteren" of "Woensdag 11 november" */

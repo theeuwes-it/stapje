@@ -3,6 +3,7 @@ package nl.theeuwesit.stapje.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,23 +126,25 @@ fun App(platform: Platform, openTodaySignal: Int = 0, resumeSignal: Int = 0) {
                 accountSection = accountSlot,
             )
 
-            is Screen.Day -> EntryScreen(
-                date = s.date,
-                today = state.today,
-                existing = state.entries[s.date.toString()],
-                previous = state.lastEntryBefore(s.date),
-                settings = state.settings,
-                onSave = { entry ->
-                    state.save(entry)
-                    if (entry.date == state.today.toString()) reminders.onTodayCompleted()
-                    screen = Screen.Home
-                },
-                onDelete = {
-                    state.delete(s.date)
-                    screen = Screen.Home
-                },
-                onBack = { screen = Screen.Home },
-            )
+            is Screen.Day -> key(s.date) {
+                EntryScreen(
+                    initialDate = s.date,
+                    today = state.today,
+                    entries = state.entries,
+                    previousBefore = state::lastEntryBefore,
+                    settings = state.settings,
+                    onSave = { entry ->
+                        state.save(entry)
+                        if (entry.date == state.today.toString()) reminders.onTodayCompleted()
+                        screen = Screen.Home
+                    },
+                    onDelete = { date ->
+                        state.delete(date)
+                        screen = Screen.Home
+                    },
+                    onBack = { screen = Screen.Home },
+                )
+            }
         }
     }
 }

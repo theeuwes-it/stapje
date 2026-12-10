@@ -1,8 +1,10 @@
 package nl.theeuwesit.stapje.reminder
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
 import nl.theeuwesit.stapje.model.DayEntry
 import nl.theeuwesit.stapje.model.Settings
 
@@ -41,6 +43,18 @@ object ReminderLogic {
 
     fun isWorkday(date: LocalDate, settings: Settings): Boolean =
         date.dayOfWeek.isoDayNumber in settings.workdays
+
+    /** Hoeveel werkdagen terug het startscherm laat zien wat nog in te vullen is. */
+    const val RECENT_WORKDAYS = 7
+
+    /** De laatste [count] werkdagen vóór [today], nieuwste eerst. */
+    fun recentWorkdays(today: LocalDate, settings: Settings, count: Int = RECENT_WORKDAYS): List<LocalDate> {
+        if (settings.workdays.isEmpty()) return emptyList()
+        return generateSequence(today.minus(1, DateTimeUnit.DAY)) { it.minus(1, DateTimeUnit.DAY) }
+            .filter { isWorkday(it, settings) }
+            .take(count)
+            .toList()
+    }
 
     fun needsReminder(date: LocalDate, settings: Settings, entries: Map<String, DayEntry>): Boolean =
         settings.reminderEnabled && isWorkday(date, settings) && !entries.containsKey(date.toString())

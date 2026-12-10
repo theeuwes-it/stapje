@@ -9,6 +9,7 @@ Compose Multiplatform-app (Android + web) om per werkdag bij te houden:
 - **Rust**: hoe lang je overdag hebt gelegen of geslapen (stappen van een half uur)
 - **Hoe gaat het**: per dagdeel (ochtend, middag, avond) een cijfer van 0 tot 10 per vraag, met één tik. Standaard zijn dat pijn algemeen, rugpijn, energie en gevoel; bij *Instellingen* voeg je vragen toe, wijzig je ze (naam, tekst bij 0 en 10, of hoog goed of slecht is), zet je ze in een andere volgorde of verwijder je ze. Een verwijderde vraag verdwijnt uit het formulier, maar oude antwoorden blijven bewaard en zichtbaar. Een dagdeel mag leeg blijven en later worden aangevuld.
 - **Herinnering** op een zelf gekozen tijdstip, alleen op werkdagen die nog niet zijn ingevuld
+- **Grafieken** op het startscherm: per vraag het gemiddelde van de laatste 6 weken, deze week per dagdeel (groen = goed, oranje = slecht), en de afgelopen 30 dagen met een lijn voor het gemiddelde over 7 dagen plus de gewerkte uren. Tik op een grafiek voor de waarden.
 
 ## Zo snel mogelijk invullen
 
@@ -16,7 +17,7 @@ Compose Multiplatform-app (Android + web) om per werkdag bij te houden:
 - Dagdeel en uren worden voorgevuld met wat je de vorige keer koos. Een dagdeel kiezen vult automatisch de bijbehorende uren in.
 - Alles staat op één scherm: geen extra stappen of menu's.
 - De opslaan-knop laat zien hoeveel vragen er nog openstaan.
-- Vergeten werkdagen van de afgelopen twee weken staan bovenaan, met een knop **Invullen** erbij.
+- Vergeten dagen uit de laatste 7 werkdagen staan bovenaan, met een knop **Invullen** erbij. Een eerdere dag vul je in door in het formulier op de datum te tikken.
 - Tik op de melding en het formulier van vandaag gaat direct open. Met **Over 1 uur** stel je de herinnering een uur uit.
 
 ## Projectstructuur

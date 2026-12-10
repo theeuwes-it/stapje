@@ -15,7 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.draw.clip
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,32 +66,52 @@ private const val DEFAULT_ACTIVITY_HOURS = 1.0
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EntryScreen(
-    date: LocalDate,
+    initialDate: LocalDate,
     today: LocalDate,
-    existing: DayEntry?,
-    previous: DayEntry?,
+    entries: Map<String, DayEntry>,
+    /** Laatste ingevulde dag vóór een datum, om velden voor te vullen. */
+    previousBefore: (LocalDate) -> DayEntry?,
     settings: Settings,
     onSave: (DayEntry) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (LocalDate) -> Unit,
     onBack: () -> Unit,
 ) {
+    var date by remember { mutableStateOf(initialDate) }
+    // Het formulier wordt opnieuw gevuld als dit getal verandert (bij een andere datum met gegevens).
+    var formKey by remember { mutableStateOf(0) }
+    var existing by remember { mutableStateOf(entries[initialDate.toString()]) }
+    val previous = remember(formKey) { previousBefore(date) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    fun changeDate(newDate: LocalDate) {
+        if (newDate == date) return
+        val target = entries[newDate.toString()]
+        date = newDate
+        // Een nieuwe, nog niet opgeslagen dag neemt wat je al hebt ingevuld mee naar de andere datum.
+        // Staat er op die datum al iets, of bewerk je een bestaande dag, dan laden we die datum.
+        if (target != null || existing != null) {
+            existing = target
+            formKey++
+        }
+    }
+
     // Werkvelden worden voorgevuld met de vorige keer: meestal alleen bevestigen.
-    var dayPart by remember(date) { mutableStateOf(existing?.dayPart ?: previous?.dayPart) }
-    var hours by remember(date) {
+    var dayPart by remember(formKey) { mutableStateOf(existing?.dayPart ?: previous?.dayPart) }
+    var hours by remember(formKey) {
         mutableStateOf(existing?.hours ?: previous?.hours ?: settings.fullDayHours)
     }
     // Gekozen activiteiten op id; elke activiteit heeft eigen uren en een omschrijving.
-    var activities by remember(date) {
+    var activities by remember(formKey) {
         mutableStateOf(existing?.activities.orEmpty().associateBy { it.activityId })
     }
-    var note by remember(date) { mutableStateOf(existing?.note ?: "") }
-    var restHours by remember(date) { mutableStateOf(existing?.restHours ?: 0.0) }
+    var note by remember(formKey) { mutableStateOf(existing?.note ?: "") }
+    var restHours by remember(formKey) { mutableStateOf(existing?.restHours ?: 0.0) }
 
     // Scores per dagdeel terwijl je ze invult: metriek-id -> cijfer. Ook scores van verwijderde
     // vragen staan hierin; die blijven ongemoeid.
     val metrics = settings.activeMetrics
     val metricIds = metrics.map { it.id }
-    var drafts by remember(date) {
+    var drafts by remember(formKey) {
         mutableStateOf(TimeOfDay.entries.associateWith { existing?.scores?.get(it).orEmpty() })
     }
     fun answered(t: TimeOfDay) = metricIds.count { it in drafts.getValue(t) }
@@ -93,7 +122,7 @@ fun EntryScreen(
     fun isPartial(t: TimeOfDay) = !isEmpty(t) && !isComplete(t) && !isUnchanged(t)
 
     // Begin bij het eerste dagdeel dat nog niet helemaal is ingevuld.
-    var period by remember(date) {
+    var period by remember(formKey) {
         mutableStateOf(TimeOfDay.entries.firstOrNull { !isComplete(it) } ?: TimeOfDay.OCHTEND)
     }
     val draft = drafts.getValue(period)
@@ -161,11 +190,23 @@ fun EntryScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
+                    // Tik op de datum om een andere dag in te vullen.
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = "Datum wijzigen") { showDatePicker = true }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
                         Text(relativeLabel(date, today))
-                        if (date == today) {
-                            Text(date.longLabel(), style = MaterialTheme.typography.bodySmall)
-                        }
+                        Text(
+                            if (date == today || date == today.minus(1, DateTimeUnit.DAY)) {
+                                "${date.longLabel()} · wijzigen"
+                            } else {
+                                "Datum wijzigen"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Terug") } },
@@ -330,6 +371,18 @@ fun EntryScreen(
         }
     }
 
+    if (showDatePicker) {
+        DayPickerDialog(
+            selected = date,
+            today = today,
+            onDismiss = { showDatePicker = false },
+            onPick = {
+                showDatePicker = false
+                changeDate(it)
+            },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -338,7 +391,7 @@ fun EntryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    onDelete()
+                    onDelete(date)
                 }) { Text("Verwijderen") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuleren") } },
@@ -392,5 +445,46 @@ private fun ActivityDetails(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+private const val MILLIS_PER_DAY = 86_400_000L
+
+/** Datumkiezer; dagen na vandaag zijn niet te kiezen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayPickerDialog(
+    selected: LocalDate,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate) -> Unit,
+) {
+    // De DatePicker rekent in UTC-milliseconden; een dag is dan precies epochDays * MILLIS_PER_DAY.
+    val todayMillis = today.toEpochDays() * MILLIS_PER_DAY
+    val pickerState = rememberDatePickerState(
+        initialSelectedDateMillis = selected.toEpochDays() * MILLIS_PER_DAY,
+        yearRange = (today.year - 5)..today.year,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
+            override fun isSelectableYear(year: Int) = year <= today.year
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    pickerState.selectedDateMillis?.let { onPick(LocalDate.fromEpochDays(it / MILLIS_PER_DAY)) }
+                },
+                enabled = pickerState.selectedDateMillis != null,
+            ) { Text("Kiezen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuleren") } },
+    ) {
+        DatePicker(
+            state = pickerState,
+            title = { Text("Welke dag wil je invullen?", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            showModeToggle = false,
+        )
     }
 }
