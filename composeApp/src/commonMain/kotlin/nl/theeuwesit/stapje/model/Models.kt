@@ -22,6 +22,8 @@ data class DayEntry(
     val labHours: Double = 0.0,
     val labDescription: String = "",
     val note: String = "",
+    /** Uren overdag gelegen of geslapen (rust), stappen van een half uur. */
+    val restHours: Double = 0.0,
     /** Scores per dagdeel; een dagdeel dat (nog) niet is ingevuld ontbreekt. */
     val scores: Map<TimeOfDay, Scores> = emptyMap(),
     /** Laatste wijziging (ms sinds 1970), voor synchronisatie. */

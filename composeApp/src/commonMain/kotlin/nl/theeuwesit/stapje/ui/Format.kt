@@ -53,6 +53,7 @@ fun DayEntry.workSummary(): String = buildList {
     if (dayPart != DayPart.NIET_GEWERKT) add("${formatHours(hours)} uur")
     if (labWork) add("lab ${formatHours(labHours)} uur")
     if (activities.isNotEmpty()) add(activities.joinToString(", "))
+    if (restHours > 0) add("${formatHours(restHours)} uur gelegen")
 }.joinToString(" · ")
 
 fun Scores.summary(): String = "Pijn $painOverall · Rug $backPain · Energie $energy · Gevoel $mood"
