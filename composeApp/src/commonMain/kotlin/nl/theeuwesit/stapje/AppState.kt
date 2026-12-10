@@ -64,6 +64,12 @@ class AppState(
         settings = repo.loadSettings()
     }
 
+    /** Alle gegevens op dit apparaat wissen (na het verwijderen van de account). */
+    fun clearLocalData() {
+        repo.clearAll()
+        reload()
+    }
+
     fun dismissSyncPrompt() {
         repo.dismissSyncPrompt()
         syncPromptDismissed = true

@@ -61,6 +61,24 @@ class MigrationTest {
     }
 
     @Test
+    fun clearAllRemovesEntriesBackupAndCustomSettings() {
+        val store = MemoryStore(mutableMapOf("entries_v2" to legacyJson))
+        val repo = Repository(store)
+        repo.loadEntries() // migreert naar entries_v3
+        repo.saveTombstones(mapOf("2026-11-30" to 50L))
+        repo.saveSettings(repo.loadSettings().copy(reminderHour = 9, metrics = emptyList(), updatedAt = 300))
+
+        repo.clearAll()
+
+        assertTrue(repo.loadEntries().isEmpty())
+        assertTrue(repo.loadTombstones().isEmpty())
+        assertTrue(store.map.values.none { "pipetteren" in it }, "De reservekopie moet ook leeg zijn")
+        assertEquals(Settings().normalized(), repo.loadSettings())
+        // Ook na een herstart (nieuwe Repository) komt de oude opslag niet terug.
+        assertTrue(Repository(store).loadEntries().isEmpty())
+    }
+
+    @Test
     fun normalizesLegacySettings() {
         val store = MemoryStore(
             mutableMapOf("settings_v1" to """{"activities":["Lezen","Overleg"],"fullDayHours":6.0,"updatedAt":5}"""),

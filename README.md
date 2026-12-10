@@ -89,6 +89,8 @@ Het versienummer gaat vanzelf: `versionCode` is het runnummer van de workflow, `
 
 Zolang de app in de Play Console nog nooit gepubliceerd is, accepteert Google alleen conceptreleases. Zet dan ook de variabele `PLAY_RELEASE_STATUS` op `draft` en haal die weg na de eerste goedkeuring.
 
+**Privacy en account verwijderen.** De privacyverklaring staat in `composeApp/src/wasmJsMain/resources/privacy.html` en komt met de website mee op `https://theeuwes-it.github.io/stapje/privacy.html`. Vul dat adres in bij *Beleid → App-content → Privacybeleid*. Bij *Gegevensverwijdering* geef je `https://theeuwes-it.github.io/stapje/privacy.html#account-verwijderen` op: daar staat hoe je je account verwijdert (in de app via *Instellingen → Account verwijderen*, of per mail). Die knop roept de databasefunctie `delete_my_account` aan uit `supabase/migrations/20261211000000_delete_my_account.sql`, dus voer die migratie uit vóór je de nieuwe versie uitrolt.
+
 De job draait in de GitHub-omgeving `play-store`. Wil je elke upload eerst goedkeuren, zet dan bij *Settings → Environments → play-store* een *Required reviewer* aan.
 
 ## Goed om te weten

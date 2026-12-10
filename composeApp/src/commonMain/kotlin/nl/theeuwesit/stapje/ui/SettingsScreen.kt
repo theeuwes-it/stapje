@@ -32,9 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.reminder.ReminderController
+
+/** Privacyverklaring op de website (composeApp/src/wasmJsMain/resources/privacy.html). */
+const val PRIVACY_URL = "https://theeuwes-it.github.io/stapje/privacy.html"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -143,6 +147,11 @@ fun SettingsScreen(
                 MetricsSection(settings, onChange)
 
                 ActivitiesSection(settings, onChange)
+
+                val uriHandler = LocalUriHandler.current
+                Section("Privacy", subtitle = "Wat Stapje bewaart, waar, en wat je rechten zijn") {
+                    OutlinedButton(onClick = { uriHandler.openUri(PRIVACY_URL) }) { Text("Privacyverklaring") }
+                }
             }
         }
     }
