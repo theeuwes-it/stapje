@@ -58,6 +58,7 @@ data class EntryRow(
     @SerialName("lab_hours") val labHours: Double = 0.0,
     @SerialName("lab_description") val labDescription: String = "",
     val note: String = "",
+    @SerialName("rest_hours") val restHours: Double = 0.0,
     val scores: Map<TimeOfDay, Scores> = emptyMap(),
     @SerialName("updated_at_ms") val updatedAtMs: Long,
     val deleted: Boolean = false,
@@ -78,6 +79,7 @@ private fun DayEntry.toRow() = EntryRow(
     labHours = labHours,
     labDescription = labDescription,
     note = note,
+    restHours = restHours,
     scores = scores,
     updatedAtMs = updatedAt,
     deleted = false,
@@ -93,6 +95,7 @@ private fun EntryRow.toEntry(): DayEntry? {
         labHours = labHours,
         labDescription = labDescription,
         note = note,
+        restHours = restHours,
         scores = scores,
         updatedAt = updatedAtMs,
     )
@@ -107,7 +110,7 @@ object CloudSync {
     private const val SETTINGS = "user_settings"
     private const val ENTRY_COLUMNS =
         "date,day_part,hours,activities,lab_work,lab_hours,lab_description,note," +
-            "scores,updated_at_ms,deleted"
+            "rest_hours,scores,updated_at_ms,deleted"
 
     private fun localRow(date: String, entries: Map<String, DayEntry>, tombstones: Map<String, Long>): EntryRow? {
         val entry = entries[date]

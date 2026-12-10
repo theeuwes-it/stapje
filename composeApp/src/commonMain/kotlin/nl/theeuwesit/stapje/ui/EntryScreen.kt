@@ -89,6 +89,7 @@ fun EntryScreen(
     var labHours by remember(date) { mutableStateOf(existing?.labHours?.takeIf { it > 0 } ?: 1.0) }
     var labDescription by remember(date) { mutableStateOf(existing?.labDescription ?: "") }
     var note by remember(date) { mutableStateOf(existing?.note ?: "") }
+    var restHours by remember(date) { mutableStateOf(existing?.restHours ?: 0.0) }
     var drafts by remember(date) {
         mutableStateOf(TimeOfDay.entries.associateWith { existing?.scores?.get(it).toDraft() })
     }
@@ -119,6 +120,7 @@ fun EntryScreen(
             labHours = if (worked && labWork) labHours.coerceAtMost(hours) else 0.0,
             labDescription = if (worked && labWork) labDescription.trim() else "",
             note = note.trim(),
+            restHours = restHours,
             scores = drafts.filterValues { it.isComplete }.mapValues { it.value.toScores() },
         )
     }
@@ -241,7 +243,15 @@ fun EntryScreen(
                     }
                 }
 
-                // 3. Hoe gaat het
+                // 3. Rust
+                Section(
+                    "Hoe lang heb je overdag gelegen of geslapen?",
+                    subtitle = "Rust overdag, niet de nacht. Geen rust? Laat op 0 staan.",
+                ) {
+                    HoursStepper(value = restHours, onChange = { restHours = it }, min = 0.0, max = 16.0)
+                }
+
+                // 4. Hoe gaat het
                 Section(
                     "Hoe gaat het met je?",
                     subtitle = "Per dagdeel een cijfer van 0 tot 10. Later op de dag aanvullen kan ook.",
@@ -284,7 +294,7 @@ fun EntryScreen(
                     }
                 }
 
-                // 4. Notitie
+                // 5. Notitie
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
