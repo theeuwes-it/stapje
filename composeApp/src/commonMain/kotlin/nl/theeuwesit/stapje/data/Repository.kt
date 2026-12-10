@@ -5,6 +5,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import nl.theeuwesit.stapje.model.DayEntry
+import nl.theeuwesit.stapje.model.LegacyDayEntry
 import nl.theeuwesit.stapje.model.Settings
 
 /** Simpele sleutel/waarde-opslag; per platform geïmplementeerd. */
@@ -19,13 +20,27 @@ class Repository(private val store: KeyValueStore) {
         encodeDefaults = true
     }
     private val entryListSerializer = ListSerializer(DayEntry.serializer())
+    private val legacyEntryListSerializer = ListSerializer(LegacyDayEntry.serializer())
     private val tombstoneSerializer = MapSerializer(String.serializer(), Long.serializer())
 
     fun loadEntries(): Map<String, DayEntry> {
-        val raw = store.get(KEY_ENTRIES) ?: return emptyMap()
+        val raw = store.get(KEY_ENTRIES) ?: return migrateLegacyEntries()
         return runCatching { json.decodeFromString(entryListSerializer, raw) }
             .getOrDefault(emptyList())
             .associateBy { it.date }
+    }
+
+    /**
+     * Eenmalig: dagen uit de vorige opslag (vaste scores, Labwerk apart) omzetten naar het nieuwe
+     * formaat. De oude sleutel blijft ongewijzigd staan als reservekopie.
+     */
+    private fun migrateLegacyEntries(): Map<String, DayEntry> {
+        val raw = store.get(KEY_ENTRIES_LEGACY) ?: return emptyMap()
+        val legacy = runCatching { json.decodeFromString(legacyEntryListSerializer, raw) }.getOrNull()
+            ?: return emptyMap() // Onleesbaar: niets overschrijven, zodat de oude gegevens bewaard blijven.
+        val migrated = legacy.map { it.migrate() }
+        saveEntries(migrated)
+        return migrated.associateBy { it.date }
     }
 
     fun saveEntries(entries: Collection<DayEntry>) {
@@ -33,8 +48,8 @@ class Repository(private val store: KeyValueStore) {
     }
 
     fun loadSettings(): Settings {
-        val raw = store.get(KEY_SETTINGS) ?: return Settings()
-        return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrDefault(Settings())
+        val raw = store.get(KEY_SETTINGS) ?: return Settings().normalized()
+        return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrDefault(Settings()).normalized()
     }
 
     fun saveSettings(settings: Settings) {
@@ -60,7 +75,8 @@ class Repository(private val store: KeyValueStore) {
     fun setLastInAppReminderDate(date: String) = store.put(KEY_LAST_IN_APP_REMINDER, date)
 
     private companion object {
-        const val KEY_ENTRIES = "entries_v2"
+        const val KEY_ENTRIES = "entries_v3"
+        const val KEY_ENTRIES_LEGACY = "entries_v2"
         const val KEY_SETTINGS = "settings_v1"
         const val KEY_LAST_IN_APP_REMINDER = "last_in_app_reminder"
         const val KEY_TOMBSTONES = "tombstones_v1"

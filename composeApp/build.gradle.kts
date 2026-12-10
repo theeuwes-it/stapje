@@ -53,6 +53,7 @@ kotlin {
         namespace = "nl.theeuwesit.stapje.shared"
         compileSdk = 37
         minSdk = 26
+        withHostTest {}
     }
 
     @OptIn(ExperimentalWasmDsl::class)
@@ -79,6 +80,9 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             api(libs.supabase.postgrest)
             api(libs.supabase.auth)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

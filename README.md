@@ -5,9 +5,9 @@ Stap voor stap bijhouden hoe het gaat tijdens de opbouw na ziekte.
 Compose Multiplatform-app (Android + web) om per werkdag bij te houden:
 
 - **Gewerkt**: hele dag / ochtend / middag / niet gewerkt, plus het aantal uren (stappen van een half uur)
-- **Wat gedaan**: activiteiten om aan te tikken (zelf aan te passen), plus een schakelaar **Labwerk** met uren en omschrijving
+- **Wat gedaan**: activiteiten om aan te tikken, elk met uren en een optionele omschrijving (Labwerk is er daar één van). De lijst pas je zelf aan bij *Instellingen*: toevoegen, hernoemen, verwijderen en terugzetten.
 - **Rust**: hoe lang je overdag hebt gelegen of geslapen (stappen van een half uur)
-- **Hoe gaat het**: per dagdeel (ochtend, middag, avond) pijn algemeen, rugpijn, energie en gevoel, elk met één tik op een schaal van 0 tot 10. Een dagdeel mag leeg blijven en later worden aangevuld.
+- **Hoe gaat het**: per dagdeel (ochtend, middag, avond) een cijfer van 0 tot 10 per vraag, met één tik. Standaard zijn dat pijn algemeen, rugpijn, energie en gevoel; bij *Instellingen* voeg je vragen toe, wijzig je ze (naam, tekst bij 0 en 10, of hoog goed of slecht is), zet je ze in een andere volgorde of verwijder je ze. Een verwijderde vraag verdwijnt uit het formulier, maar oude antwoorden blijven bewaard en zichtbaar. Een dagdeel mag leeg blijven en later worden aangevuld.
 - **Herinnering** op een zelf gekozen tijdstip, alleen op werkdagen die nog niet zijn ingevuld
 
 ## Zo snel mogelijk invullen
@@ -24,6 +24,7 @@ Compose Multiplatform-app (Android + web) om per werkdag bij te houden:
 ```
 composeApp/src/          gedeelde Kotlin Multiplatform-module
   commonMain/   model, opslag (JSON), herinneringslogica, alle schermen
+  commonTest/   tests (draaien met ./gradlew :composeApp:testAndroidHostTest)
   androidMain/  Android-specifieke stukjes van de gedeelde code (terugknop)
   wasmJsMain/   web-ingang, localStorage, browsermeldingen, index.html
 androidApp/src/main/     Android-app
@@ -107,7 +108,7 @@ Hoe het werkt: elke dag en de instellingen krijgen een tijdstempel. Bij het sync
 
 Eenmalig instellen:
 
-1. **Database.** Voer `supabase/migrations/20261113000000_stapje_init.sql` uit in de SQL-editor van je Supabase-project, of met `supabase db push`. Dit maakt `day_entries` en `user_settings` aan, met Row Level Security: iedereen ziet alleen zijn eigen gegevens.
+1. **Database.** Voer de bestanden in `supabase/migrations/` op volgorde uit in de SQL-editor van je Supabase-project, of met `supabase db push`. Dit maakt `day_entries` en `user_settings` aan, met Row Level Security: iedereen ziet alleen zijn eigen gegevens.
 2. **Google Cloud.** Ga naar *APIs & Services → Credentials* en maak een *OAuth client ID* van het type **Web application** aan.
    - Bij *Authorized redirect URIs* zet je `https://<jouw-project>.supabase.co/auth/v1/callback`.
 3. **Supabase → Authentication → Sign In / Providers → Google.** Zet de provider aan en vul het client ID en secret uit stap 2 in.
@@ -124,6 +125,15 @@ Eenmalig instellen:
      Omgevingsvariabelen `SUPABASE_URL` en `SUPABASE_PUBLISHABLE_KEY` gaan voor.
 
    Zonder deze gegevens werkt de app alleen lokaal, zonder inloggen.
+
+### Overstap naar eigen vragen en activiteiten met uren
+
+Versies vanaf december 2026 bewaren scores per vraag en activiteiten met uren en omschrijving. Bestaande gegevens gaan vanzelf mee:
+
+- **In de app** worden de opgeslagen dagen bij de eerste start omgezet. De oude gegevens blijven als reservekopie staan (`entries_v2`).
+- **Op de server** zet `supabase/migrations/20261210000000_custom_metrics_activities.sql` de bestaande rijen om. **Voer die migratie uit vóórdat je de nieuwe versie uitrolt**; anders mislukt het synchroniseren tot de migratie er is.
+- Oude activiteiten krijgen geen uren (die zijn niet bekend). Labwerk wordt een gewone activiteit, met de uren en omschrijving die er al stonden.
+- **Oudere app-versies blijven werken.** De nieuwe app vult ook de oude kolommen, en een trigger zet wijzigingen van een oudere versie om. Wel kan een oudere versie de nieuwe extra's niet zien; past zo'n versie op een dag de activiteiten of scores aan, dan blijven uren, omschrijvingen en antwoorden op eigen vragen zoveel mogelijk behouden, maar een nieuwe activiteit krijgt dan geen uren. Werk dus alle apparaten bij.
 
 ## Versies
 

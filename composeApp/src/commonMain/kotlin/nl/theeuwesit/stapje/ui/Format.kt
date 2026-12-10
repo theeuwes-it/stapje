@@ -7,7 +7,8 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import nl.theeuwesit.stapje.model.DayEntry
 import nl.theeuwesit.stapje.model.DayPart
-import nl.theeuwesit.stapje.model.Scores
+import nl.theeuwesit.stapje.model.Metric
+import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.model.TimeOfDay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -48,17 +49,34 @@ fun relativeLabel(date: LocalDate, today: LocalDate): String = when (date) {
     else -> date.longLabel().capitalized()
 }
 
-fun DayEntry.workSummary(): String = buildList {
+fun DayEntry.workSummary(settings: Settings): String = buildList {
     add(dayPart.label)
     if (dayPart != DayPart.NIET_GEWERKT) add("${formatHours(hours)} uur")
-    if (labWork) add("lab ${formatHours(labHours)} uur")
-    if (activities.isNotEmpty()) add(activities.joinToString(", "))
+    if (activities.isNotEmpty()) {
+        add(
+            activities.joinToString(", ") { log ->
+                val name = settings.activityName(log.activityId) ?: log.name
+                log.hours?.let { "$name ${formatHours(it)} uur" } ?: name
+            },
+        )
+    }
     if (restHours > 0) add("${formatHours(restHours)} uur gelegen")
 }.joinToString(" · ")
 
-fun Scores.summary(): String = "Pijn $painOverall · Rug $backPain · Energie $energy · Gevoel $mood"
+/**
+ * Metrieken met een score in [values], in de volgorde van de instellingen (actieve eerst, daarna
+ * verwijderde). Scores van onbekende metrieken (bijv. nog niet gesynchroniseerd) worden overgeslagen.
+ */
+fun Settings.metricsIn(values: Collection<Map<String, Int>>): List<Metric> {
+    val ids = values.flatMap { it.keys }.toSet()
+    return (activeMetrics + allMetrics.filter { it.archived }).filter { it.id in ids }
+}
 
-/** Eén regel per ingevuld dagdeel, bijv. "Ochtend: Pijn 3 · Rug 2 · Energie 6 · Gevoel 7". */
-fun DayEntry.scoreSummary(): String =
-    if (scores.isEmpty()) "Nog geen scores ingevuld"
-    else TimeOfDay.entries.mapNotNull { t -> scores[t]?.let { "${t.label}: ${it.summary()}" } }.joinToString("\n")
+fun Map<String, Int>.summary(settings: Settings): String =
+    settings.metricsIn(listOf(this)).joinToString(" · ") { "${it.name} ${getValue(it.id)}" }
+
+/** Eén regel per ingevuld dagdeel, bijv. "Ochtend: Pijn algemeen 3 · Rugpijn 2 · Energie 6". */
+fun DayEntry.scoreSummary(settings: Settings): String =
+    TimeOfDay.entries.mapNotNull { t ->
+        scores[t]?.summary(settings)?.takeIf { it.isNotEmpty() }?.let { "${t.label}: $it" }
+    }.joinToString("\n").ifEmpty { "Nog geen scores ingevuld" }
