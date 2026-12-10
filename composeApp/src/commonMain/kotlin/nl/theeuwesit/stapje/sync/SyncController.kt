@@ -7,6 +7,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,6 +31,12 @@ class SyncController(
     var lastSynced by mutableStateOf<LocalDateTime?>(null)
         private set
     var error by mutableStateOf<String?>(null)
+        private set
+    var deleting by mutableStateOf(false)
+        private set
+
+    /** Korte bevestiging voor de gebruiker, bijv. na het verwijderen van de account. */
+    var notice by mutableStateOf<String?>(null)
         private set
 
     private val mutex = Mutex()
@@ -64,6 +71,7 @@ class SyncController(
 
     suspend fun signIn() {
         error = null
+        notice = null
         Cloud.clearLoginError()
         try {
             val url = redirectUrl
@@ -86,6 +94,34 @@ class SyncController(
         signedIn = false
         email = null
         lastSynced = null
+    }
+
+    /**
+     * Verwijdert de account en alle gegevens op de server (zie de migratie delete_my_account) en
+     * logt daarna uit. Gegevens op dit apparaat blijven staan.
+     * @return true als het gelukt is; anders staat de reden in [error].
+     */
+    suspend fun deleteAccount(): Boolean {
+        if (!signedIn) return false
+        // Via de mutex, zodat er niet tegelijk een synchronisatie bezig is die gegevens terugzet.
+        return mutex.withLock {
+            deleting = true
+            error = null
+            notice = null
+            try {
+                client.postgrest.rpc("delete_my_account")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = "Account verwijderen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw."
+                return@withLock false
+            } finally {
+                deleting = false
+            }
+            signOut()
+            notice = "Je account en de gegevens op de server zijn verwijderd."
+            true
+        }
     }
 
     /** @return true als er lokaal gegevens zijn veranderd (scherm moet herladen). */

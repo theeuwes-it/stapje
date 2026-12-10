@@ -66,6 +66,17 @@ class Repository(private val store: KeyValueStore) {
         store.put(KEY_TOMBSTONES, json.encodeToString(tombstoneSerializer, tombstones))
     }
 
+    /**
+     * Wist alle ingevulde dagen (ook de reservekopie van de oude opslag) en zet de instellingen terug
+     * naar de standaard. Voor als je je account verwijdert en ook dit apparaat leeg wilt hebben.
+     */
+    fun clearAll() {
+        store.put(KEY_ENTRIES, "[]")
+        store.put(KEY_ENTRIES_LEGACY, "[]")
+        store.put(KEY_TOMBSTONES, "{}")
+        saveSettings(Settings().normalized())
+    }
+
     fun isSyncPromptDismissed(): Boolean = store.get(KEY_SYNC_PROMPT_DISMISSED) == "1"
 
     fun dismissSyncPrompt() = store.put(KEY_SYNC_PROMPT_DISMISSED, "1")

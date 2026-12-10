@@ -101,6 +101,15 @@ fun App(platform: Platform, openTodaySignal: Int = 0, resumeSignal: Int = 0) {
                     onSignIn = { scope.launch { sync.signIn() } },
                     onSignOut = { scope.launch { sync.signOut() } },
                     onSyncNow = ::syncInBackground,
+                    onDeleteAccount = { wipeLocal ->
+                        scope.launch {
+                            if (sync.deleteAccount()) {
+                                if (wipeLocal) state.clearLocalData()
+                                // Net bewust gestopt: niet meteen weer vragen om in te loggen.
+                                state.dismissSyncPrompt()
+                            }
+                        }
+                    },
                 )
             }
         } else {
