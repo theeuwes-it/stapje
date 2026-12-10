@@ -53,7 +53,7 @@ class AppState(
     }
 
     fun updateSettings(newSettings: Settings) {
-        settings = newSettings.copy(updatedAt = nowMillis())
+        settings = newSettings.withLegacyFields().copy(updatedAt = nowMillis())
         repo.saveSettings(settings)
         onLocalChange()
     }

@@ -36,7 +36,7 @@ import kotlinx.datetime.minus
 import nl.theeuwesit.stapje.AppState
 import nl.theeuwesit.stapje.model.DayEntry
 import nl.theeuwesit.stapje.model.DayPart
-import nl.theeuwesit.stapje.model.Scores
+import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.model.TimeOfDay
 import nl.theeuwesit.stapje.reminder.ReminderController
 import nl.theeuwesit.stapje.reminder.ReminderLogic
@@ -83,6 +83,7 @@ fun HomeScreen(
                     TodayCard(
                         today = today,
                         entry = entries[today.toString()],
+                        settings = settings,
                         isWorkday = ReminderLogic.isWorkday(today, settings),
                         onClick = { onOpenDay(today) },
                     )
@@ -91,7 +92,7 @@ fun HomeScreen(
                     item { MissingCard(missing, today, onOpenDay) }
                 }
                 if (weekEntries.isNotEmpty()) {
-                    item { WeekCard(weekEntries) }
+                    item { WeekCard(weekEntries, settings) }
                 }
                 item {
                     Text(
@@ -105,6 +106,7 @@ fun HomeScreen(
                         date = day,
                         today = today,
                         entry = entries[day.toString()],
+                        settings = settings,
                         isWorkday = ReminderLogic.isWorkday(day, settings),
                         onClick = { onOpenDay(day) },
                     )
@@ -133,7 +135,7 @@ private fun PermissionBanner(reminders: ReminderController) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TodayCard(today: LocalDate, entry: DayEntry?, isWorkday: Boolean, onClick: () -> Unit) {
+private fun TodayCard(today: LocalDate, entry: DayEntry?, settings: Settings, isWorkday: Boolean, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -159,8 +161,8 @@ private fun TodayCard(today: LocalDate, entry: DayEntry?, isWorkday: Boolean, on
                     Text("Vandaag invullen", style = MaterialTheme.typography.titleMedium)
                 }
             } else {
-                Text(entry.workSummary(), style = MaterialTheme.typography.bodyMedium)
-                ScoreBadges(entry)
+                Text(entry.workSummary(settings), style = MaterialTheme.typography.bodyMedium)
+                ScoreBadges(entry, settings)
                 OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text("Aanpassen") }
             }
         }
@@ -169,13 +171,15 @@ private fun TodayCard(today: LocalDate, entry: DayEntry?, isWorkday: Boolean, on
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScoreBadges(entry: DayEntry) {
+private fun ScoreBadges(entry: DayEntry, settings: Settings) {
+    if (settings.activeMetrics.isEmpty() && entry.scores.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TimeOfDay.entries.forEach { t ->
-            val s = entry.scores[t]
+            val values = entry.scores[t].orEmpty()
+            val shown = settings.metricsIn(listOf(values))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(t.label, style = MaterialTheme.typography.labelLarge)
-                if (s == null) {
+                if (shown.isEmpty()) {
                     Text(
                         "Nog niet ingevuld",
                         style = MaterialTheme.typography.bodySmall,
@@ -186,10 +190,7 @@ private fun ScoreBadges(entry: DayEntry) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ScoreBadge("Pijn", s.painOverall, highIsGood = false)
-                        ScoreBadge("Rug", s.backPain, highIsGood = false)
-                        ScoreBadge("Energie", s.energy, highIsGood = true)
-                        ScoreBadge("Gevoel", s.mood, highIsGood = true)
+                        shown.forEach { m -> ScoreBadge(m.name, values.getValue(m.id), highIsGood = m.highIsGood) }
                     }
                 }
             }
@@ -224,23 +225,28 @@ private fun MissingCard(missing: List<LocalDate>, today: LocalDate, onOpenDay: (
 }
 
 @Composable
-private fun WeekCard(weekEntries: List<DayEntry>) {
+private fun WeekCard(weekEntries: List<DayEntry>, settings: Settings) {
     val hours = weekEntries.sumOf { it.hours }
     val worked = weekEntries.count { it.dayPart != DayPart.NIET_GEWERKT }
     val weekScores = weekEntries.flatMap { it.scores.values }
-    fun avg(selector: (Scores) -> Int) = formatOneDecimal(weekScores.map(selector).average())
+    val averages = settings.metricsIn(weekScores).joinToString(" · ") { m ->
+        "${m.name.lowercase()} ${formatOneDecimal(weekScores.mapNotNull { it[m.id] }.average())}"
+    }
     Section("Deze week", subtitle = "$worked ${if (worked == 1) "dag" else "dagen"} gewerkt, ${formatHours(hours)} uur") {
-        if (weekScores.isNotEmpty()) Text(
-            "Gemiddeld: pijn ${avg { it.painOverall }} · rug ${avg { it.backPain }} · " +
-                "energie ${avg { it.energy }} · gevoel ${avg { it.mood }}",
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        if (averages.isNotEmpty()) Text("Gemiddeld: $averages", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayRow(date: LocalDate, today: LocalDate, entry: DayEntry?, isWorkday: Boolean, onClick: () -> Unit) {
+private fun DayRow(
+    date: LocalDate,
+    today: LocalDate,
+    entry: DayEntry?,
+    settings: Settings,
+    isWorkday: Boolean,
+    onClick: () -> Unit,
+) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -250,9 +256,9 @@ private fun DayRow(date: LocalDate, today: LocalDate, entry: DayEntry?, isWorkda
             Text(relativeLabel(date, today), style = MaterialTheme.typography.titleSmall)
             when {
                 entry != null -> {
-                    Text(entry.workSummary(), style = MaterialTheme.typography.bodySmall)
+                    Text(entry.workSummary(settings), style = MaterialTheme.typography.bodySmall)
                     Text(
-                        entry.scoreSummary(),
+                        entry.scoreSummary(settings),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

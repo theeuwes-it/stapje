@@ -22,9 +22,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import nl.theeuwesit.stapje.data.Repository
+import nl.theeuwesit.stapje.model.ActivityLog
 import nl.theeuwesit.stapje.model.DayEntry
 import nl.theeuwesit.stapje.model.DayPart
-import nl.theeuwesit.stapje.model.Scores
+import nl.theeuwesit.stapje.model.Legacy
+import nl.theeuwesit.stapje.model.LegacyScores
 import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.model.TimeOfDay
 
@@ -91,20 +93,27 @@ object Cloud {
     }
 }
 
+/**
+ * Eén rij in day_entries. [activityLog] en [metricScores] zijn de echte gegevens; de kolommen
+ * activities, lab_* en scores vullen we ook, zodat oudere app-versies blijven werken.
+ */
 @Serializable
 data class EntryRow(
     val date: String,
     @SerialName("day_part") val dayPart: DayPart? = null,
     val hours: Double? = null,
+    @SerialName("activity_log") val activityLog: List<ActivityLog> = emptyList(),
+    @SerialName("metric_scores") val metricScores: Map<TimeOfDay, Map<String, Int>> = emptyMap(),
+    val note: String = "",
+    @SerialName("rest_hours") val restHours: Double = 0.0,
+    @SerialName("updated_at_ms") val updatedAtMs: Long,
+    val deleted: Boolean = false,
+    // Oude kolommen, voor oudere app-versies.
     val activities: List<String> = emptyList(),
     @SerialName("lab_work") val labWork: Boolean = false,
     @SerialName("lab_hours") val labHours: Double = 0.0,
     @SerialName("lab_description") val labDescription: String = "",
-    val note: String = "",
-    @SerialName("rest_hours") val restHours: Double = 0.0,
-    val scores: Map<TimeOfDay, Scores> = emptyMap(),
-    @SerialName("updated_at_ms") val updatedAtMs: Long,
-    val deleted: Boolean = false,
+    val scores: Map<TimeOfDay, LegacyScores> = emptyMap(),
 )
 
 @Serializable
@@ -113,33 +122,42 @@ data class SettingsRow(
     @SerialName("updated_at_ms") val updatedAtMs: Long,
 )
 
-private fun DayEntry.toRow() = EntryRow(
-    date = date,
-    dayPart = dayPart,
-    hours = hours,
-    activities = activities,
-    labWork = labWork,
-    labHours = labHours,
-    labDescription = labDescription,
-    note = note,
-    restHours = restHours,
-    scores = scores,
-    updatedAtMs = updatedAt,
-    deleted = false,
-)
+private fun DayEntry.toRow(): EntryRow {
+    val legacy = Legacy.fieldsOf(this)
+    return EntryRow(
+        date = date,
+        dayPart = dayPart,
+        hours = hours,
+        activityLog = activities,
+        metricScores = scores,
+        note = note,
+        restHours = restHours,
+        updatedAtMs = updatedAt,
+        deleted = false,
+        activities = legacy.activities,
+        labWork = legacy.labWork,
+        labHours = legacy.labHours,
+        labDescription = legacy.labDescription,
+        scores = legacy.scores,
+    )
+}
 
 private fun EntryRow.toEntry(): DayEntry? {
+    // De servermigratie (en de trigger voor oudere app-versies) vult de nieuwe kolommen; valt dat
+    // ooit weg, dan halen we de gegevens uit de oude kolommen.
+    val hasLegacyActivities = activities.isNotEmpty() || labWork
     return DayEntry(
         date = date,
         dayPart = dayPart ?: return null,
         hours = hours ?: 0.0,
-        activities = activities,
-        labWork = labWork,
-        labHours = labHours,
-        labDescription = labDescription,
+        activities = if (activityLog.isEmpty() && hasLegacyActivities) {
+            Legacy.activities(activities, labWork, labHours, labDescription)
+        } else {
+            activityLog
+        },
         note = note,
         restHours = restHours,
-        scores = scores,
+        scores = if (metricScores.isEmpty()) Legacy.scores(scores) else metricScores,
         updatedAt = updatedAtMs,
     )
 }
@@ -152,8 +170,8 @@ object CloudSync {
     private const val ENTRIES = "day_entries"
     private const val SETTINGS = "user_settings"
     private const val ENTRY_COLUMNS =
-        "date,day_part,hours,activities,lab_work,lab_hours,lab_description,note," +
-            "rest_hours,scores,updated_at_ms,deleted"
+        "date,day_part,hours,activity_log,metric_scores,note,rest_hours,updated_at_ms,deleted," +
+            "activities,lab_work,lab_hours,lab_description,scores"
 
     private fun localRow(date: String, entries: Map<String, DayEntry>, tombstones: Map<String, Long>): EntryRow? {
         val entry = entries[date]
@@ -218,7 +236,7 @@ object CloudSync {
 
         val freshSettings = repo.loadSettings()
         if (remoteSettings != null && remoteSettings.updatedAtMs > freshSettings.updatedAt) {
-            repo.saveSettings(remoteSettings.data.copy(updatedAt = remoteSettings.updatedAtMs))
+            repo.saveSettings(remoteSettings.data.normalized().copy(updatedAt = remoteSettings.updatedAtMs))
             changed = true
         }
         return changed

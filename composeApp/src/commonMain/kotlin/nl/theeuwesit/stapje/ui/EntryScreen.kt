@@ -17,14 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -37,9 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
+import androidx.compose.ui.text.font.FontWeight
+import nl.theeuwesit.stapje.model.ActivityLog
 import nl.theeuwesit.stapje.model.DayEntry
 import nl.theeuwesit.stapje.model.DayPart
-import nl.theeuwesit.stapje.model.Scores
 import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.model.TimeOfDay
 import kotlin.math.roundToInt
@@ -50,22 +51,8 @@ private fun defaultHoursFor(part: DayPart, settings: Settings): Double = when (p
     DayPart.NIET_GEWERKT -> 0.0
 }
 
-/** Scores van één dagdeel terwijl je ze invult; null = nog niet beantwoord. */
-private data class ScoresDraft(
-    val pain: Int? = null,
-    val back: Int? = null,
-    val energy: Int? = null,
-    val mood: Int? = null,
-) {
-    val answered: Int get() = listOf(pain, back, energy, mood).count { it != null }
-    val isEmpty: Boolean get() = answered == 0
-    val isComplete: Boolean get() = answered == 4
-
-    fun toScores(): Scores = Scores(painOverall = pain!!, backPain = back!!, energy = energy!!, mood = mood!!)
-}
-
-private fun Scores?.toDraft(): ScoresDraft =
-    if (this == null) ScoresDraft() else ScoresDraft(painOverall, backPain, energy, mood)
+/** Uren die een activiteit krijgt als je hem aantikt (net als Labwerk vroeger). */
+private const val DEFAULT_ACTIVITY_HOURS = 1.0
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -84,44 +71,89 @@ fun EntryScreen(
     var hours by remember(date) {
         mutableStateOf(existing?.hours ?: previous?.hours ?: settings.fullDayHours)
     }
-    var activities by remember(date) { mutableStateOf(existing?.activities?.toSet() ?: emptySet()) }
-    var labWork by remember(date) { mutableStateOf(existing?.labWork ?: false) }
-    var labHours by remember(date) { mutableStateOf(existing?.labHours?.takeIf { it > 0 } ?: 1.0) }
-    var labDescription by remember(date) { mutableStateOf(existing?.labDescription ?: "") }
+    // Gekozen activiteiten op id; elke activiteit heeft eigen uren en een omschrijving.
+    var activities by remember(date) {
+        mutableStateOf(existing?.activities.orEmpty().associateBy { it.activityId })
+    }
     var note by remember(date) { mutableStateOf(existing?.note ?: "") }
     var restHours by remember(date) { mutableStateOf(existing?.restHours ?: 0.0) }
+
+    // Scores per dagdeel terwijl je ze invult: metriek-id -> cijfer. Ook scores van verwijderde
+    // vragen staan hierin; die blijven ongemoeid.
+    val metrics = settings.activeMetrics
+    val metricIds = metrics.map { it.id }
     var drafts by remember(date) {
-        mutableStateOf(TimeOfDay.entries.associateWith { existing?.scores?.get(it).toDraft() })
+        mutableStateOf(TimeOfDay.entries.associateWith { existing?.scores?.get(it).orEmpty() })
     }
+    fun answered(t: TimeOfDay) = metricIds.count { it in drafts.getValue(t) }
+    fun isEmpty(t: TimeOfDay) = answered(t) == 0
+    fun isComplete(t: TimeOfDay) = metricIds.isNotEmpty() && answered(t) == metricIds.size
+    // Een dagdeel dat al eerder zo is opgeslagen (bijv. van vóór een nieuwe vraag) mag zo blijven.
+    fun isUnchanged(t: TimeOfDay) = existing?.scores?.get(t) == drafts.getValue(t)
+    fun isPartial(t: TimeOfDay) = !isEmpty(t) && !isComplete(t) && !isUnchanged(t)
+
     // Begin bij het eerste dagdeel dat nog niet helemaal is ingevuld.
     var period by remember(date) {
-        mutableStateOf(TimeOfDay.entries.firstOrNull { drafts.getValue(it).isComplete.not() } ?: TimeOfDay.OCHTEND)
+        mutableStateOf(TimeOfDay.entries.firstOrNull { !isComplete(it) } ?: TimeOfDay.OCHTEND)
     }
     val draft = drafts.getValue(period)
-    fun updateDraft(change: (ScoresDraft) -> ScoresDraft) {
-        drafts = drafts + (period to change(draft))
+    fun setScore(metricId: String, value: Int) {
+        drafts = drafts + (period to (draft + (metricId to value)))
     }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val worked = dayPart != null && dayPart != DayPart.NIET_GEWERKT
-    // Elk dagdeel is leeg of helemaal ingevuld; minstens één dagdeel moet ingevuld zijn.
-    val partialMissing = drafts.values.filter { !it.isEmpty && !it.isComplete }.sumOf { 4 - it.answered }
-    val noneStarted = drafts.values.all { it.isEmpty }
-    val missing = (if (dayPart == null) 1 else 0) + partialMissing + (if (noneStarted) 4 else 0)
+    // Elk dagdeel is leeg of helemaal ingevuld; minstens één dagdeel moet ingevuld zijn (als er vragen zijn).
+    val partialMissing = TimeOfDay.entries.filter(::isPartial).sumOf { metricIds.size - answered(it) }
+    fun countsAsFilled(t: TimeOfDay) = !isEmpty(t) || (isUnchanged(t) && existing?.scores?.get(t) != null)
+    val noneStarted = metricIds.isNotEmpty() && TimeOfDay.entries.none(::countsAsFilled)
+    val missing = (if (dayPart == null) 1 else 0) + partialMissing + (if (noneStarted) metricIds.size else 0)
+
+    // Eerst de activiteiten uit de instellingen, dan gekozen activiteiten die daar niet (meer) in staan.
+    val activeTypeIds = settings.activeActivityTypes.map { it.id }
+    val choices: List<Pair<String, String>> =
+        settings.activeActivityTypes.map { it.id to it.name } +
+            activities.values.filter { it.activityId !in activeTypeIds }
+                .map { it.activityId to (settings.activityName(it.activityId) ?: it.name) }
+
+    fun toggleActivity(id: String, name: String) {
+        activities = if (id in activities) {
+            activities - id
+        } else {
+            activities + (id to ActivityLog(id, name, DEFAULT_ACTIVITY_HOURS.coerceAtMost(hours)))
+        }
+    }
+
+    fun updateActivity(id: String, change: (ActivityLog) -> ActivityLog) {
+        val current = activities[id] ?: return
+        activities = activities + (id to change(current))
+    }
 
     fun buildEntry(): DayEntry {
-        val chosen = settings.activities.filter { it in activities } + activities.filter { it !in settings.activities }
+        val chosen = choices.mapNotNull { (id, name) ->
+            activities[id]?.let { log ->
+                log.copy(
+                    name = name,
+                    hours = log.hours?.coerceAtMost(hours),
+                    description = log.description.trim(),
+                )
+            }
+        }
         return DayEntry(
             date = date.toString(),
             dayPart = dayPart!!,
             hours = if (worked) hours else 0.0,
             activities = if (worked) chosen else emptyList(),
-            labWork = worked && labWork,
-            labHours = if (worked && labWork) labHours.coerceAtMost(hours) else 0.0,
-            labDescription = if (worked && labWork) labDescription.trim() else "",
             note = note.trim(),
             restHours = restHours,
-            scores = drafts.filterValues { it.isComplete }.mapValues { it.value.toScores() },
+            scores = TimeOfDay.entries.mapNotNull { t ->
+                val values = drafts.getValue(t)
+                when {
+                    isComplete(t) || isUnchanged(t) -> values
+                    // Leeg voor de huidige vragen: alleen antwoorden op verwijderde vragen bewaren.
+                    else -> values.filterKeys { it !in metricIds }
+                }.takeIf { it.isNotEmpty() }?.let { t to it }
+            }.toMap(),
         )
     }
 
@@ -201,43 +233,35 @@ fun EntryScreen(
 
                 // 2. Wat gedaan
                 if (worked) {
-                    Section("Wat heb je gedaan?", subtitle = "Kies wat van toepassing is") {
+                    Section("Wat heb je gedaan?", subtitle = "Kies wat van toepassing is en hoe lang") {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            (settings.activities + activities.filter { it !in settings.activities }).forEach { a ->
+                            choices.forEach { (id, name) ->
                                 FilterChip(
-                                    selected = a in activities,
-                                    onClick = { activities = if (a in activities) activities - a else activities + a },
-                                    label = { Text(a) },
+                                    selected = id in activities,
+                                    onClick = { toggleActivity(id, name) },
+                                    label = { Text(name) },
                                 )
                             }
                         }
-                        HorizontalDivider()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Labwerk", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "Uren en wat je in het lab gedaan hebt",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(checked = labWork, onCheckedChange = { labWork = it })
-                        }
-                        if (labWork) {
-                            HoursStepper(
-                                value = labHours.coerceAtMost(hours),
-                                onChange = { labHours = it },
-                                min = 0.5,
-                                max = hours.coerceAtLeast(0.5),
+                        choices.forEach { (id, name) ->
+                            val log = activities[id] ?: return@forEach
+                            ActivityDetails(
+                                name = name,
+                                log = log,
+                                maxHours = hours,
+                                onChange = { change -> updateActivity(id, change) },
+                                onRemove = { activities = activities - id },
                             )
-                            OutlinedTextField(
-                                value = labDescription,
-                                onValueChange = { labDescription = it },
-                                label = { Text("Wat voor labwerk? (optioneel)") },
-                                modifier = Modifier.fillMaxWidth(),
+                        }
+                        val total = activities.values.sumOf { it.hours?.coerceAtMost(hours) ?: 0.0 }
+                        if (total > hours) {
+                            Text(
+                                "Samen ${formatHours(total)} uur: meer dan de ${formatHours(hours)} uur die je gewerkt hebt.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.tertiary,
                             )
                         }
                     }
@@ -252,45 +276,45 @@ fun EntryScreen(
                 }
 
                 // 4. Hoe gaat het
-                Section(
-                    "Hoe gaat het met je?",
-                    subtitle = "Per dagdeel een cijfer van 0 tot 10. Later op de dag aanvullen kan ook.",
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                if (metrics.isNotEmpty()) {
+                    Section(
+                        "Hoe gaat het met je?",
+                        subtitle = "Per dagdeel een cijfer van 0 tot 10. Later op de dag aanvullen kan ook.",
                     ) {
-                        TimeOfDay.entries.forEach { p ->
-                            val d = drafts.getValue(p)
-                            FilterChip(
-                                selected = period == p,
-                                onClick = { period = p },
-                                label = {
-                                    Text(
-                                        when {
-                                            d.isComplete -> "${p.label} ✓"
-                                            d.isEmpty -> p.label
-                                            else -> "${p.label} ${d.answered}/4"
-                                        },
-                                    )
-                                },
-                            )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TimeOfDay.entries.forEach { p ->
+                                FilterChip(
+                                    selected = period == p,
+                                    onClick = { period = p },
+                                    label = {
+                                        Text(
+                                            when {
+                                                isComplete(p) -> "${p.label} ✓"
+                                                isEmpty(p) -> p.label
+                                                else -> "${p.label} ${answered(p)}/${metricIds.size}"
+                                            },
+                                        )
+                                    },
+                                )
+                            }
                         }
-                    }
-                    ScoreQuestion("Pijn algemeen", "geen pijn", "ergst denkbaar", draft.pain, highIsGood = false) { v ->
-                        updateDraft { it.copy(pain = v) }
-                    }
-                    ScoreQuestion("Rugpijn", "geen", "ergst denkbaar", draft.back, highIsGood = false) { v ->
-                        updateDraft { it.copy(back = v) }
-                    }
-                    ScoreQuestion("Energie", "leeg", "vol energie", draft.energy, highIsGood = true) { v ->
-                        updateDraft { it.copy(energy = v) }
-                    }
-                    ScoreQuestion("Gevoel", "slecht", "heel goed", draft.mood, highIsGood = true) { v ->
-                        updateDraft { it.copy(mood = v) }
-                    }
-                    if (!draft.isEmpty) {
-                        TextButton(onClick = { updateDraft { ScoresDraft() } }) { Text("${period.label} wissen") }
+                        metrics.forEach { metric ->
+                            ScoreQuestion(
+                                title = metric.name,
+                                lowLabel = metric.lowLabel,
+                                highLabel = metric.highLabel,
+                                value = draft[metric.id],
+                                highIsGood = metric.highIsGood,
+                            ) { v -> setScore(metric.id, v) }
+                        }
+                        if (!isEmpty(period)) {
+                            TextButton(onClick = {
+                                drafts = drafts + (period to draft.filterKeys { it !in metricIds })
+                            }) { Text("${period.label} wissen") }
+                        }
                     }
                 }
 
@@ -319,5 +343,54 @@ fun EntryScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuleren") } },
         )
+    }
+}
+
+/** Uren en omschrijving van één gekozen activiteit. */
+@Composable
+private fun ActivityDetails(
+    name: String,
+    log: ActivityLog,
+    maxHours: Double,
+    onChange: ((ActivityLog) -> ActivityLog) -> Unit,
+    onRemove: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRemove) { Text("Weghalen") }
+            }
+            val hours = log.hours
+            if (hours == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Uren niet ingevuld",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        onChange { it.copy(hours = DEFAULT_ACTIVITY_HOURS.coerceAtMost(maxHours)) }
+                    }) { Text("Uren invullen") }
+                }
+            } else {
+                HoursStepper(
+                    value = hours.coerceAtMost(maxHours),
+                    onChange = { v -> onChange { it.copy(hours = v) } },
+                    min = 0.5,
+                    max = maxHours.coerceAtLeast(0.5),
+                )
+            }
+            OutlinedTextField(
+                value = log.description,
+                onValueChange = { v -> onChange { it.copy(description = v) } },
+                label = { Text("Omschrijving (optioneel)") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }

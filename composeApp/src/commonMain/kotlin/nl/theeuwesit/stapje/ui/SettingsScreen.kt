@@ -6,22 +6,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,15 +47,6 @@ fun SettingsScreen(
     accountSection: (@Composable () -> Unit)? = null,
 ) {
     var showTimePicker by remember { mutableStateOf(false) }
-    var newActivity by remember { mutableStateOf("") }
-
-    fun addActivity() {
-        val name = newActivity.trim()
-        if (name.isNotEmpty() && name !in settings.activities) {
-            onChange(settings.copy(activities = settings.activities + name))
-        }
-        newActivity = ""
-    }
 
     Scaffold(
         topBar = {
@@ -153,27 +140,9 @@ fun SettingsScreen(
                     )
                 }
 
-                Section("Activiteiten", subtitle = "Deze keuzes zie je bij 'Wat heb je gedaan?'") {
-                    settings.activities.forEach { activity ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(activity, modifier = Modifier.weight(1f))
-                            TextButton(onClick = {
-                                onChange(settings.copy(activities = settings.activities - activity))
-                            }) { Text("Verwijderen") }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = newActivity,
-                            onValueChange = { newActivity = it },
-                            label = { Text("Nieuwe activiteit") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Button(onClick = ::addActivity, enabled = newActivity.isNotBlank()) { Text("Toevoegen") }
-                    }
-                }
+                MetricsSection(settings, onChange)
+
+                ActivitiesSection(settings, onChange)
             }
         }
     }
