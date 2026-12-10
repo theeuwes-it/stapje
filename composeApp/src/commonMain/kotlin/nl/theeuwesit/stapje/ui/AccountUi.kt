@@ -37,7 +37,7 @@ fun SyncPromptCard(error: String?, onSignIn: () -> Unit, onDismiss: () -> Unit) 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Telefoon en website gelijk houden?", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Log in met Google, dan zie je overal dezelfde dagen. Je gegevens zijn alleen voor jou zichtbaar.",
+                "Log in met Google, dan zie je overal dezelfde dagen. Andere gebruikers kunnen je gegevens niet zien.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
