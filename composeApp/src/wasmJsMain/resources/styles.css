@@ -6,3 +6,10 @@ html, body {
     overflow: hidden;
     background: #F4F6F4;
 }
+
+/* Achtergrond tijdens het laden, gelijk aan de donkere achtergrond van de app. */
+@media (prefers-color-scheme: dark) {
+    html, body {
+        background: #101413;
+    }
+}

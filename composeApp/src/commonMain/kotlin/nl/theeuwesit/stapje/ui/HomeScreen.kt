@@ -145,7 +145,7 @@ private fun TodayCard(today: LocalDate, entry: DayEntry?, settings: Settings, is
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (entry == null) MaterialTheme.colorScheme.primaryContainer else CardWhite,
+            containerColor = if (entry == null) MaterialTheme.colorScheme.primaryContainer else stapjeColors.card,
         ),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -250,7 +250,7 @@ private fun DayRow(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = stapjeColors.card),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(relativeLabel(date, today), style = MaterialTheme.typography.titleSmall)

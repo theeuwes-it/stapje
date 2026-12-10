@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,24 +57,12 @@ import nl.theeuwesit.stapje.model.TimeOfDay
 import nl.theeuwesit.stapje.reminder.ReminderLogic
 import kotlin.math.roundToInt
 
-// Kleuren voor de grafieken. Goed/slecht loopt van oranje via grijs naar groen: beter te onderscheiden
-// bij kleurenblindheid dan rood/groen. Uitgelichte reeksen gebruiken de hoofdkleur van de app.
-private val ChartAccent = Color(0xFF2F6F62)
-private val ChartBad = Color(0xFFB4562A)
-private val ChartNeutral = Color(0xFFDAD8D0)
-private val ChartMuted = Color(0xFFB4B2A9)
-private val ChartBaseline = Color(0xFFC2C2C2)
-private val ChartEmpty = Color(0xFFF0F0EC)
-
 private const val WEEKS = 6
 private const val MONTH_DAYS = 30
 
 /** 0 = slecht, 1 = goed, ongeacht of hoog bij deze vraag goed of slecht is. */
 private fun goodness(value: Double, highIsGood: Boolean): Float =
     ((if (highIsGood) value else 10 - value) / 10).toFloat().coerceIn(0f, 1f)
-
-private fun goodnessColor(g: Float): Color =
-    if (g < 0.5f) lerp(ChartBad, ChartNeutral, g * 2) else lerp(ChartNeutral, ChartAccent, (g - 0.5f) * 2)
 
 private fun hasAny(points: List<Point>) = points.any { it.value != null }
 
@@ -157,6 +144,7 @@ fun WeeklyAveragesCard(entries: Map<String, DayEntry>, settings: Settings, today
 
 @Composable
 private fun WeekColumns(metric: Metric, weeks: List<Point>) {
+    val colors = stapjeColors
     var selected by remember(weeks) { mutableStateOf<Int?>(null) }
     val current = weeks.last().value
     val previous = weeks[weeks.lastIndex - 1].value
@@ -199,9 +187,9 @@ private fun WeekColumns(metric: Metric, weeks: List<Point>) {
                 val v = p.value ?: return@forEachIndexed
                 val top = bottom - (v / 10 * (bottom - 2.dp.toPx())).toFloat().coerceAtLeast(2.dp.toPx())
                 val highlighted = i == weeks.lastIndex || i == selected
-                column(i * slot + (slot - barWidth) / 2, barWidth, top, bottom, if (highlighted) ChartAccent else ChartMuted)
+                column(i * slot + (slot - barWidth) / 2, barWidth, top, bottom, if (highlighted) colors.chartAccent else colors.chartMuted)
             }
-            drawLine(ChartBaseline, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())
+            drawLine(colors.chartBaseline, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())
         }
         AxisLabels(weeks.first().date.shortLabel(), "deze week")
     }
@@ -315,19 +303,20 @@ fun WeekHeatmapCard(entries: Map<String, DayEntry>, settings: Settings, today: L
 
 @Composable
 private fun HeatCell(value: Int?, highIsGood: Boolean, width: Dp, showNumber: Boolean) {
+    val colors = stapjeColors
     val g = value?.let { goodness(it.toDouble(), highIsGood) }
     Box(
         Modifier
             .size(width, 26.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(g?.let(::goodnessColor) ?: ChartEmpty),
+            .background(g?.let(colors::goodnessColor) ?: colors.chartEmpty),
         contentAlignment = Alignment.Center,
     ) {
         if (value != null && showNumber) {
             Text(
                 "$value",
                 fontSize = 11.sp,
-                color = if (g!! > 0.75f || g < 0.25f) Color.White else Color(0xFF2C2C2A),
+                color = if (g!! > 0.75f || g < 0.25f) colors.heatTextOnStrong else colors.heatTextOnWeak,
             )
         }
     }
@@ -335,6 +324,7 @@ private fun HeatCell(value: Int?, highIsGood: Boolean, width: Dp, showNumber: Bo
 
 @Composable
 private fun HeatLegend() {
+    val colors = stapjeColors
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -345,11 +335,11 @@ private fun HeatLegend() {
         }
         label("slecht")
         listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach {
-            Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(goodnessColor(it)))
+            Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(colors.goodnessColor(it)))
         }
         label("goed")
         Spacer(Modifier.width(12.dp))
-        Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(ChartEmpty))
+        Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(colors.chartEmpty))
         label("niet ingevuld")
     }
 }
@@ -378,6 +368,7 @@ fun MonthTrendCard(entries: Map<String, DayEntry>, settings: Settings, today: Lo
 
 @Composable
 private fun TrendLine(metric: Metric, daily: List<Point>, rolling: List<Point>) {
+    val colors = stapjeColors
     var selected by remember(daily) { mutableStateOf<Int?>(null) }
     val detail = selected?.let { i ->
         "${daily[i].date.shortLabel()}: ${daily[i].value?.let(::formatOneDecimal) ?: "–"} / lijn ${rolling[i].value?.let(::formatOneDecimal) ?: "–"}"
@@ -407,11 +398,11 @@ private fun TrendLine(metric: Metric, daily: List<Point>, rolling: List<Point>) 
 
             // Middenlijn op 5 als houvast; de schaal loopt altijd van 0 tot 10.
             drawLine(
-                ChartBaseline, Offset(0f, y(5.0)), Offset(size.width, y(5.0)), 1.dp.toPx(),
+                colors.chartBaseline, Offset(0f, y(5.0)), Offset(size.width, y(5.0)), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
             )
-            selected?.let { i -> drawLine(ChartBaseline, Offset(x(i), 0f), Offset(x(i), size.height), 1.dp.toPx()) }
-            daily.forEachIndexed { i, p -> p.value?.let { drawCircle(ChartMuted, 2.5.dp.toPx(), Offset(x(i), y(it))) } }
+            selected?.let { i -> drawLine(colors.chartBaseline, Offset(x(i), 0f), Offset(x(i), size.height), 1.dp.toPx()) }
+            daily.forEachIndexed { i, p -> p.value?.let { drawCircle(colors.chartMuted, 2.5.dp.toPx(), Offset(x(i), y(it))) } }
 
             // Lijn met onderbrekingen waar 7 dagen lang niets is ingevuld.
             val path = Path()
@@ -426,11 +417,11 @@ private fun TrendLine(metric: Metric, daily: List<Point>, rolling: List<Point>) 
                     path.lineTo(x(i), y(v))
                 }
             }
-            drawPath(path, ChartAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, colors.chartAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             selected?.let { i ->
                 rolling[i].value?.let {
-                    drawCircle(Color.White, 5.dp.toPx(), Offset(x(i), y(it)))
-                    drawCircle(ChartAccent, 4.dp.toPx(), Offset(x(i), y(it)))
+                    drawCircle(colors.card, 5.dp.toPx(), Offset(x(i), y(it)))
+                    drawCircle(colors.chartAccent, 4.dp.toPx(), Offset(x(i), y(it)))
                 }
             }
         }
@@ -440,6 +431,7 @@ private fun TrendLine(metric: Metric, daily: List<Point>, rolling: List<Point>) 
 
 @Composable
 private fun HoursColumns(hours: List<Point>, fullDayHours: Double) {
+    val colors = stapjeColors
     var selected by remember(hours) { mutableStateOf<Int?>(null) }
     val max = maxOf(hours.maxOf { it.value ?: 0.0 }, fullDayHours, 1.0)
     val worked = hours.mapNotNull { it.value }
@@ -469,16 +461,16 @@ private fun HoursColumns(hours: List<Point>, fullDayHours: Double) {
             // Stippellijn op een hele werkdag.
             val fullY = bottom - (fullDayHours / max * (bottom - 2.dp.toPx())).toFloat()
             drawLine(
-                ChartBaseline, Offset(0f, fullY), Offset(size.width, fullY), 1.dp.toPx(),
+                colors.chartBaseline, Offset(0f, fullY), Offset(size.width, fullY), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
             )
             hours.forEachIndexed { i, p ->
                 val v = p.value ?: return@forEachIndexed
                 if (v <= 0) return@forEachIndexed
                 val top = bottom - (v / max * (bottom - 2.dp.toPx())).toFloat()
-                column(i * slot + (slot - barWidth) / 2, barWidth, top, bottom, if (i == selected) ChartAccent else ChartMuted)
+                column(i * slot + (slot - barWidth) / 2, barWidth, top, bottom, if (i == selected) colors.chartAccent else colors.chartMuted)
             }
-            drawLine(ChartBaseline, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())
+            drawLine(colors.chartBaseline, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())
         }
         AxisLabels(hours.first().date.shortLabel(), "stippellijn: hele werkdag (${formatHours(fullDayHours)} uur)")
     }
