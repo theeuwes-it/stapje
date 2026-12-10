@@ -89,7 +89,9 @@ Het versienummer gaat vanzelf: `versionCode` is het runnummer van de workflow, `
 
 Zolang de app in de Play Console nog nooit gepubliceerd is, accepteert Google alleen conceptreleases. Zet dan ook de variabele `PLAY_RELEASE_STATUS` op `draft` en haal die weg na de eerste goedkeuring.
 
-**Privacy en account verwijderen.** De privacyverklaring staat in `composeApp/src/wasmJsMain/resources/privacy.html` en komt met de website mee op `https://theeuwes-it.github.io/stapje/privacy.html`. Vul dat adres in bij *Beleid → App-content → Privacybeleid*. Bij *Gegevensverwijdering* geef je `https://theeuwes-it.github.io/stapje/privacy.html#account-verwijderen` op: daar staat hoe je je account verwijdert (in de app via *Instellingen → Account verwijderen*, of per mail). Die knop roept de databasefunctie `delete_my_account` aan uit `supabase/migrations/20261211000000_delete_my_account.sql`, dus voer die migratie uit vóór je de nieuwe versie uitrolt.
+**Privacy en account verwijderen.** De privacyverklaring staat in `composeApp/src/wasmJsMain/resources/privacy.html` en komt met de website mee op `https://theeuwes-it.github.io/stapje/privacy.html`. Vul dat adres in bij *Beleid → App-content → Privacybeleid*. Bij *Gegevensverwijdering* geef je `https://theeuwes-it.github.io/stapje/account-verwijderen.html` op. Op die pagina (`composeApp/src/wasmJsMain/resources/account-verwijderen.html`) log je in met Google en verwijder je je account, ook zonder de app. Daarnaast legt hij uit hoe het in de app gaat (*Instellingen → Account verwijderen*) of per mail. De pagina en de knop in de app roepen allebei de databasefunctie `delete_my_account` aan uit `supabase/migrations/20261211000000_delete_my_account.sql`, dus voer die migratie uit vóór je de nieuwe versie uitrolt.
+
+Voeg bij *Supabase → Authentication → URL Configuration → Redirect URLs* ook `https://theeuwes-it.github.io/stapje/account-verwijderen.html` toe. Anders stuurt Supabase je na het inloggen naar de app in plaats van terug naar de pagina. De pagina haalt de Supabase-gegevens uit `supabase-config.js`, dat de build maakt uit dezelfde variabelen als de app.
 
 De job draait in de GitHub-omgeving `play-store`. Wil je elke upload eerst goedkeuren, zet dan bij *Settings → Environments → play-store* een *Required reviewer* aan.
 
@@ -117,7 +119,7 @@ Eenmalig instellen:
 3. **Supabase → Authentication → Sign In / Providers → Google.** Zet de provider aan en vul het client ID en secret uit stap 2 in.
 4. **Supabase → Authentication → URL Configuration.**
    - *Site URL*: het adres van de website, bijvoorbeeld `https://theeuwes-it.github.io/stapje/`.
-   - *Redirect URLs*: voeg zowel dat adres toe als `stapje://login` (voor de Android-app).
+   - *Redirect URLs*: voeg dat adres toe, `stapje://login` (voor de Android-app) en `https://theeuwes-it.github.io/stapje/account-verwijderen.html` (voor de pagina om je account te verwijderen).
 5. **App.** De project-URL en de *publishable key* (of *anon key*) komen uit *Project Settings → API*. Die sleutel is bedoeld om in apps te staan. De gegevens worden beschermd door Row Level Security. De build zet ze in een gegenereerd `SupabaseConfig.kt`:
    - **GitHub Actions:** maak bij *Settings → Secrets and variables → Actions → Variables* de variabelen `SUPABASE_URL` en `SUPABASE_PUBLISHABLE_KEY` aan. De workflow gebruikt ze voor de website, de APK en de Play-bundle.
    - **Lokaal:** zet ze in `local.properties` (staat niet in git):
