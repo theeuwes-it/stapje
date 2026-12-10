@@ -21,8 +21,14 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val AppColors: ColorScheme = lightColorScheme(
+private val LightScheme: ColorScheme = lightColorScheme(
     primary = Color(0xFF2F6F62),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFCDEBE2),
@@ -54,21 +60,121 @@ private val AppColors: ColorScheme = lightColorScheme(
     onSurfaceVariant = Color(0xFF424946),
 )
 
-@Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = AppColors, content = content)
+// Donkere tegenhanger van dezelfde groene en oranje tinten. De surfaceContainer-kleuren staan er
+// expliciet bij: de standaardwaarden van Material zijn paarsig en vallen in het donker op.
+private val DarkScheme: ColorScheme = darkColorScheme(
+    primary = Color(0xFF8FD3C2),
+    onPrimary = Color(0xFF00382F),
+    primaryContainer = Color(0xFF1A5246),
+    onPrimaryContainer = Color(0xFFCDEBE2),
+    secondary = Color(0xFFB6CCC5),
+    onSecondary = Color(0xFF213530),
+    secondaryContainer = Color(0xFF384B46),
+    onSecondaryContainer = Color(0xFFDDE8E3),
+    tertiary = Color(0xFFFFB693),
+    onTertiary = Color(0xFF561F05),
+    tertiaryContainer = Color(0xFF4E2F22),
+    onTertiaryContainer = Color(0xFFFFE0D0),
+    background = Color(0xFF101413),
+    onBackground = Color(0xFFE0E3E1),
+    surface = Color(0xFF101413),
+    onSurface = Color(0xFFE0E3E1),
+    surfaceVariant = Color(0xFF3F4945),
+    onSurfaceVariant = Color(0xFFBFC9C4),
+    outline = Color(0xFF89938F),
+    outlineVariant = Color(0xFF3F4945),
+    surfaceContainerLowest = Color(0xFF0B0F0E),
+    surfaceContainerLow = Color(0xFF181D1B),
+    surfaceContainer = Color(0xFF1C2120),
+    surfaceContainerHigh = Color(0xFF262B2A),
+    surfaceContainerHighest = Color(0xFF313635),
+)
+
+/** Kleuren die Material niet kent: kaarten, scores en grafieken. */
+@Immutable
+data class StapjeColors(
+    val card: Color,
+    /** Score 0..10: slecht, midden, goed. */
+    val scoreBad: Color,
+    val scoreMiddle: Color,
+    val scoreGood: Color,
+    /** Tekst op een gekozen scoreknop. */
+    val onScore: Color,
+    // Grafieken. Goed/slecht loopt van oranje via grijs naar groen: beter te onderscheiden
+    // bij kleurenblindheid dan rood/groen. Uitgelichte reeksen gebruiken de hoofdkleur van de app.
+    val chartAccent: Color,
+    val chartBad: Color,
+    val chartNeutral: Color,
+    val chartMuted: Color,
+    val chartBaseline: Color,
+    val chartEmpty: Color,
+    /** Getal in een heatmapvakje bij een uitgesproken (erg goede of slechte) kleur. */
+    val heatTextOnStrong: Color,
+    /** Getal in een heatmapvakje bij een kleur rond het midden. */
+    val heatTextOnWeak: Color,
+) {
+    /** g: 0 = slecht, 1 = goed. */
+    fun goodnessColor(g: Float): Color =
+        if (g < 0.5f) lerp(chartBad, chartNeutral, g * 2) else lerp(chartNeutral, chartAccent, (g - 0.5f) * 2)
 }
 
-val CardWhite = Color.White
+private val LightStapjeColors = StapjeColors(
+    card = Color.White,
+    scoreBad = Color(0xFFD0533F),
+    scoreMiddle = Color(0xFFE0A526),
+    scoreGood = Color(0xFF3E9B6A),
+    onScore = Color.White,
+    chartAccent = Color(0xFF2F6F62),
+    chartBad = Color(0xFFB4562A),
+    chartNeutral = Color(0xFFDAD8D0),
+    chartMuted = Color(0xFFB4B2A9),
+    chartBaseline = Color(0xFFC2C2C2),
+    chartEmpty = Color(0xFFF0F0EC),
+    heatTextOnStrong = Color.White,
+    heatTextOnWeak = Color(0xFF2C2C2A),
+)
 
-private val Bad = Color(0xFFD0533F)
-private val Middle = Color(0xFFE0A526)
-private val Good = Color(0xFF3E9B6A)
+private val DarkStapjeColors = StapjeColors(
+    card = Color(0xFF1C2120),
+    scoreBad = Color(0xFFE57360),
+    scoreMiddle = Color(0xFFE8B84A),
+    scoreGood = Color(0xFF5DB888),
+    onScore = Color(0xFF101413),
+    chartAccent = Color(0xFF7CCBB7),
+    chartBad = Color(0xFFE0875C),
+    chartNeutral = Color(0xFF4A504E),
+    chartMuted = Color(0xFF5E6563),
+    chartBaseline = Color(0xFF5C6461),
+    chartEmpty = Color(0xFF262B2A),
+    heatTextOnStrong = Color(0xFF101413),
+    heatTextOnWeak = Color(0xFFE0E3E1),
+)
+
+private val LocalStapjeColors = staticCompositionLocalOf { LightStapjeColors }
+
+/** De extra app-kleuren bij het huidige (lichte of donkere) thema. */
+val stapjeColors: StapjeColors
+    @Composable @ReadOnlyComposable get() = LocalStapjeColors.current
+
+/** Volgt de lichte of donkere modus van het toestel of de browser. */
+@Composable
+fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalStapjeColors provides if (darkTheme) DarkStapjeColors else LightStapjeColors) {
+        MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+    }
+}
 
 /** Kleur voor een score 0..10. Bij pijn is hoog slecht, bij energie/gevoel is hoog goed. */
+@Composable
+@ReadOnlyComposable
 fun scoreColor(value: Int, highIsGood: Boolean): Color {
+    val c = stapjeColors
     val goodness = (if (highIsGood) value else 10 - value) / 10f
-    return if (goodness < 0.5f) lerp(Bad, Middle, goodness * 2) else lerp(Middle, Good, (goodness - 0.5f) * 2)
+    return if (goodness < 0.5f) {
+        lerp(c.scoreBad, c.scoreMiddle, goodness * 2)
+    } else {
+        lerp(c.scoreMiddle, c.scoreGood, (goodness - 0.5f) * 2)
+    }
 }
 
 @Composable
@@ -80,7 +186,7 @@ fun Section(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = stapjeColors.card),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
@@ -169,7 +275,7 @@ fun ScoreQuestion(
                         "$i",
                         fontSize = 14.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) stapjeColors.onScore else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

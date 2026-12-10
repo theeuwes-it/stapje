@@ -1,0 +1,6 @@
+<resources>
+    <!-- Achtergrond tijdens het opstarten, gelijk aan de achtergrond van de app. -->
+    <style name="Theme.Stapje" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/app_background</item>
+    </style>
+</resources>
