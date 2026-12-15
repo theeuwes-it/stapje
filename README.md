@@ -8,7 +8,7 @@ Compose Multiplatform-app (Android + web) om per werkdag bij te houden:
 - **Wat gedaan**: activiteiten om aan te tikken, elk met uren en een optionele omschrijving (Labwerk is er daar één van). De lijst pas je zelf aan bij *Instellingen*: toevoegen, hernoemen, verwijderen en terugzetten.
 - **Rust**: hoe lang je overdag hebt gelegen of geslapen (stappen van een half uur)
 - **Hoe gaat het**: per dagdeel (ochtend, middag, avond) een cijfer van 0 tot 10 per vraag, met één tik. Standaard zijn dat pijn algemeen, rugpijn, energie en gevoel; bij *Instellingen* voeg je vragen toe, wijzig je ze (naam, tekst bij 0 en 10, of hoog goed of slecht is), zet je ze in een andere volgorde of verwijder je ze. Een verwijderde vraag verdwijnt uit het formulier, maar oude antwoorden blijven bewaard en zichtbaar. Een dagdeel mag leeg blijven en later worden aangevuld.
-- **Herinnering** op een zelf gekozen tijdstip, alleen op werkdagen die nog niet zijn ingevuld
+- **Herinneringen per dagdeel**: voor de ochtend, middag en avond elk een eigen tijdstip (standaard 12:00, 17:00 en 21:00), los aan en uit te zetten. Je krijgt alleen een melding op werkdagen, en alleen als dat dagdeel nog niet is ingevuld.
 - **Grafieken** op het startscherm: per vraag het gemiddelde van de laatste 6 weken, deze week per dagdeel (groen = goed, oranje = slecht), en de afgelopen 30 dagen met een lijn voor het gemiddelde over 7 dagen plus de gewerkte uren. Tik op een grafiek voor de waarden.
 
 ## Zo snel mogelijk invullen
@@ -18,7 +18,7 @@ Compose Multiplatform-app (Android + web) om per werkdag bij te houden:
 - Alles staat op één scherm: geen extra stappen of menu's.
 - De opslaan-knop laat zien hoeveel vragen er nog openstaan.
 - Vergeten dagen uit de laatste 7 werkdagen staan bovenaan, met een knop **Invullen** erbij. Een eerdere dag vul je in door in het formulier op de datum te tikken.
-- Tik op de melding en het formulier van vandaag gaat direct open. Met **Over 1 uur** stel je de herinnering een uur uit.
+- Tik op de melding en het formulier van vandaag gaat direct open. Met **Over 1 uur** stel je de herinnering voor dat dagdeel een uur uit.
 
 ## Projectstructuur
 

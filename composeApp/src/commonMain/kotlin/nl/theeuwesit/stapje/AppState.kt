@@ -81,15 +81,19 @@ class AppState(
         return entries.values.filter { it.date < key }.maxByOrNull { it.date }
     }
 
-    /** Voor web: melding tonen als het tijdstip voorbij is en vandaag nog leeg is. */
+    /**
+     * Voor web: melding tonen als het tijdstip van een dagdeel voorbij is en dat dagdeel vandaag nog
+     * leeg is. Alleen voor het laatst verstreken dagdeel, en per dagdeel hooguit één keer per dag.
+     */
     fun maybeNotifyInApp(reminders: ReminderController) {
         if (!reminders.permissionGranted) return
         val current = now()
         val date = current.date
-        if (!ReminderLogic.isPastReminderTime(current, settings)) return
-        if (!ReminderLogic.needsReminder(date, settings, entries)) return
-        if (repo.lastInAppReminderDate() == date.toString()) return
-        reminders.showNow(ReminderLogic.TITLE, ReminderLogic.BODY)
-        repo.setLastInAppReminderDate(date.toString())
+        val time = ReminderLogic.latestDueReminder(current, settings) ?: return
+        if (!ReminderLogic.needsReminder(date, time, settings, entries)) return
+        val key = "$date:${time.name}"
+        if (repo.lastInAppReminderKey() == key) return
+        reminders.showNow(ReminderLogic.title(time), ReminderLogic.body(time, date.toString() in entries))
+        repo.setLastInAppReminderKey(key)
     }
 }

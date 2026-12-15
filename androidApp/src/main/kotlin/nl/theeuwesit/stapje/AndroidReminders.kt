@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import nl.theeuwesit.stapje.data.Repository
 import nl.theeuwesit.stapje.model.Settings
+import nl.theeuwesit.stapje.model.TimeOfDay
 import nl.theeuwesit.stapje.reminder.ReminderController
 import nl.theeuwesit.stapje.reminder.ReminderLogic
 import io.github.jan.supabase.auth.auth
@@ -84,42 +85,55 @@ object ReminderScheduler {
     private const val RC_SNOOZE = 2
     const val SNOOZE_MINUTES = 60
 
-    /** Plant de eerstvolgende dagelijkse herinnering. De receiver plant daarna de volgende. */
+    /**
+     * Plant de eerstvolgende herinnering (van welk dagdeel dan ook). De receiver plant daarna de
+     * volgende, zodat er steeds één alarm klaarstaat.
+     */
     fun schedule(context: Context, settings: Settings) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val pending = pendingIntent(context, ReminderReceiver.ACTION_DAILY, RC_DAILY)
-        alarmManager.cancel(pending)
-        if (!settings.reminderEnabled) return
+        alarmManager.cancel(pendingIntent(context, ReminderReceiver.ACTION_DAILY, RC_DAILY, null))
+        val next = ReminderLogic.nextReminder(androidNow(), settings) ?: return
 
         val now = ZonedDateTime.now()
-        var next = now.withHour(settings.reminderHour).withMinute(settings.reminderMinute).withSecond(0).withNano(0)
-        if (!next.isAfter(now)) next = next.plusDays(1)
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pending)
+        var at = now.withHour(next.reminder.hour).withMinute(next.reminder.minute).withSecond(0).withNano(0)
+        if (next.tomorrow) at = at.plusDays(1)
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            at.toInstant().toEpochMilli(),
+            pendingIntent(context, ReminderReceiver.ACTION_DAILY, RC_DAILY, next.time),
+        )
     }
 
-    fun snooze(context: Context) {
+    fun snooze(context: Context, time: TimeOfDay) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
         alarmManager.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L,
-            pendingIntent(context, ReminderReceiver.ACTION_SNOOZED, RC_SNOOZE),
+            pendingIntent(context, ReminderReceiver.ACTION_SNOOZED, RC_SNOOZE, time),
         )
     }
 
-    private fun pendingIntent(context: Context, action: String, requestCode: Int): PendingIntent =
+    private fun pendingIntent(context: Context, action: String, requestCode: Int, time: TimeOfDay?): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             requestCode,
-            Intent(context, ReminderReceiver::class.java).setAction(action),
+            Intent(context, ReminderReceiver::class.java).setAction(action).apply {
+                if (time != null) putExtra(ReminderReceiver.EXTRA_TIME_OF_DAY, time.name)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Alarmen van vóór de herinneringen per dagdeel hebben geen dagdeel: dat was de middag.
+        val time = intent.getStringExtra(EXTRA_TIME_OF_DAY)
+            ?.let { name -> TimeOfDay.entries.firstOrNull { it.name == name } }
+            ?: TimeOfDay.MIDDAG
+
         if (intent.action == ACTION_SNOOZE) {
             NotificationManagerCompat.from(context).cancel(Notifications.ID)
-            ReminderScheduler.snooze(context)
+            ReminderScheduler.snooze(context, time)
             return
         }
         if (intent.action != ACTION_DAILY && intent.action != ACTION_SNOOZED) return
@@ -128,11 +142,13 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val repo = Repository(SharedPrefsStore(context))
-                // Eerst synchroniseren: misschien is vandaag al op de website ingevuld.
+                // Eerst synchroniseren: misschien is dit dagdeel al op de website ingevuld.
                 syncQuietly(repo)
                 val settings = repo.loadSettings()
-                if (ReminderLogic.needsReminder(androidToday(), settings, repo.loadEntries())) {
-                    Notifications.showReminder(context)
+                val today = androidToday()
+                val entries = repo.loadEntries()
+                if (ReminderLogic.needsReminder(today, time, settings, entries)) {
+                    Notifications.showReminder(context, time, todayStarted = today.toString() in entries)
                 }
                 if (intent.action == ACTION_DAILY) ReminderScheduler.schedule(context, settings)
             } finally {
@@ -159,6 +175,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_DAILY = "nl.theeuwesit.stapje.REMINDER_DAILY"
         const val ACTION_SNOOZE = "nl.theeuwesit.stapje.REMINDER_SNOOZE"
         const val ACTION_SNOOZED = "nl.theeuwesit.stapje.REMINDER_SNOOZED"
+        const val EXTRA_TIME_OF_DAY = "time_of_day"
     }
 }
 
@@ -176,14 +193,14 @@ object Notifications {
     private fun ensureChannel(context: Context) {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Dagelijkse herinnering",
+            "Herinneringen",
             NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply { description = "Herinnering als je een werkdag nog niet hebt ingevuld" }
+        ).apply { description = "Herinnering als je een dagdeel van een werkdag nog niet hebt ingevuld" }
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
 
     @SuppressLint("MissingPermission")
-    fun showReminder(context: Context) {
+    fun showReminder(context: Context, time: TimeOfDay, todayStarted: Boolean) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
@@ -199,15 +216,18 @@ object Notifications {
         val snooze = PendingIntent.getBroadcast(
             context,
             11,
-            Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_SNOOZE),
+            Intent(context, ReminderReceiver::class.java)
+                .setAction(ReminderReceiver.ACTION_SNOOZE)
+                .putExtra(ReminderReceiver.EXTRA_TIME_OF_DAY, time.name),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        val body = ReminderLogic.body(time, todayStarted)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(ReminderLogic.TITLE)
-            .setContentText(ReminderLogic.BODY)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(ReminderLogic.BODY))
+            .setContentTitle(ReminderLogic.title(time))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openToday)
             .setAutoCancel(true)
             .addAction(0, "Nu invullen", openToday)

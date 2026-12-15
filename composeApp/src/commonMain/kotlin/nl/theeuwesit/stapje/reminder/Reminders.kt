@@ -6,7 +6,9 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import nl.theeuwesit.stapje.model.DayEntry
+import nl.theeuwesit.stapje.model.DayPartReminder
 import nl.theeuwesit.stapje.model.Settings
+import nl.theeuwesit.stapje.model.TimeOfDay
 
 /** Platform-specifieke kant van herinneringen (Android: AlarmManager, web: browsermeldingen). */
 interface ReminderController {
@@ -24,7 +26,7 @@ interface ReminderController {
 
     fun requestPermission()
 
-    /** Plan (of annuleer) de dagelijkse herinnering volgens de instellingen. */
+    /** Plan (of annuleer) de herinneringen per dagdeel volgens de instellingen. */
     fun apply(settings: Settings)
 
     /** Toon direct een melding (alleen gebruikt als [runsOnlyWhileOpen]). */
@@ -33,13 +35,23 @@ interface ReminderController {
     /** Toestemmingsstatus opnieuw uitlezen. */
     fun refresh()
 
-    /** Vandaag is ingevuld: eventuele openstaande melding weghalen. */
+    /** Vandaag is (deels) ingevuld: eventuele openstaande melding weghalen. */
     fun onTodayCompleted() {}
 }
 
+/** De eerstvolgende herinnering: voor welk dagdeel, en of dat vandaag of morgen is. */
+data class NextReminder(val time: TimeOfDay, val reminder: DayPartReminder, val tomorrow: Boolean)
+
 object ReminderLogic {
-    const val TITLE = "Hoe was je werkdag?"
-    const val BODY = "Je hebt vandaag nog niet ingevuld. Het kost minder dan een minuut."
+    fun title(time: TimeOfDay): String = when (time) {
+        TimeOfDay.OCHTEND -> "Hoe was je ochtend?"
+        TimeOfDay.MIDDAG -> "Hoe was je middag?"
+        TimeOfDay.AVOND -> "Hoe was je avond?"
+    }
+
+    fun body(time: TimeOfDay, todayStarted: Boolean): String =
+        if (todayStarted) "Vul de cijfers voor de ${time.label.lowercase()} in. Het kost maar even."
+        else "Je hebt vandaag nog niet ingevuld. Het kost minder dan een minuut."
 
     fun isWorkday(date: LocalDate, settings: Settings): Boolean =
         date.dayOfWeek.isoDayNumber in settings.workdays
@@ -56,9 +68,38 @@ object ReminderLogic {
             .toList()
     }
 
-    fun needsReminder(date: LocalDate, settings: Settings, entries: Map<String, DayEntry>): Boolean =
-        settings.reminderEnabled && isWorkday(date, settings) && !entries.containsKey(date.toString())
+    /**
+     * Is [time] op [date] nog niet ingevuld? Dat is zo als de dag helemaal leeg is, of als er
+     * vragen zijn maar dit dagdeel nog geen cijfers heeft.
+     */
+    fun isDayPartMissing(date: LocalDate, time: TimeOfDay, settings: Settings, entries: Map<String, DayEntry>): Boolean {
+        val entry = entries[date.toString()] ?: return true
+        return settings.activeMetrics.isNotEmpty() && entry.scores[time].isNullOrEmpty()
+    }
 
-    fun isPastReminderTime(now: LocalDateTime, settings: Settings): Boolean =
-        now.hour * 60 + now.minute >= settings.reminderHour * 60 + settings.reminderMinute
+    fun needsReminder(date: LocalDate, time: TimeOfDay, settings: Settings, entries: Map<String, DayEntry>): Boolean =
+        settings.reminderEnabled && settings.reminderFor(time).enabled && isWorkday(date, settings) &&
+            isDayPartMissing(date, time, settings, entries)
+
+    private fun enabledReminders(settings: Settings): List<Pair<TimeOfDay, DayPartReminder>> =
+        if (!settings.reminderEnabled) emptyList()
+        else TimeOfDay.entries.map { it to settings.reminderFor(it) }.filter { it.second.enabled }
+
+    /** De eerste herinnering na [now] (vandaag of morgen), of null als ze allemaal uit staan. */
+    fun nextReminder(now: LocalDateTime, settings: Settings): NextReminder? {
+        val reminders = enabledReminders(settings).sortedBy { it.second.minuteOfDay }
+        val current = now.hour * 60 + now.minute
+        reminders.firstOrNull { it.second.minuteOfDay > current }
+            ?.let { return NextReminder(it.first, it.second, tomorrow = false) }
+        return reminders.firstOrNull()?.let { NextReminder(it.first, it.second, tomorrow = true) }
+    }
+
+    /** Het dagdeel waarvan het tijdstip vandaag het laatst is verstreken, of null. */
+    fun latestDueReminder(now: LocalDateTime, settings: Settings): TimeOfDay? {
+        val current = now.hour * 60 + now.minute
+        return enabledReminders(settings)
+            .filter { it.second.minuteOfDay <= current }
+            .maxByOrNull { it.second.minuteOfDay }
+            ?.first
+    }
 }

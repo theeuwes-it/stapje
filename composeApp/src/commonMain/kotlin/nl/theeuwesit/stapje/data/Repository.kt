@@ -81,9 +81,10 @@ class Repository(private val store: KeyValueStore) {
 
     fun dismissSyncPrompt() = store.put(KEY_SYNC_PROMPT_DISMISSED, "1")
 
-    fun lastInAppReminderDate(): String? = store.get(KEY_LAST_IN_APP_REMINDER)
+    /** Laatst getoonde melding op web, als "datum:DAGDEEL" (oudere versies: alleen de datum). */
+    fun lastInAppReminderKey(): String? = store.get(KEY_LAST_IN_APP_REMINDER)
 
-    fun setLastInAppReminderDate(date: String) = store.put(KEY_LAST_IN_APP_REMINDER, date)
+    fun setLastInAppReminderKey(key: String) = store.put(KEY_LAST_IN_APP_REMINDER, key)
 
     private companion object {
         const val KEY_ENTRIES = "entries_v3"

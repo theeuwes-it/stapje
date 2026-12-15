@@ -50,6 +50,23 @@ enum class TimeOfDay(val label: String) {
     AVOND("Avond"),
 }
 
+/** Herinnering voor één dagdeel: of hij aan staat en op welk tijdstip. */
+@Serializable
+data class DayPartReminder(
+    val enabled: Boolean = true,
+    val hour: Int,
+    val minute: Int = 0,
+) {
+    val minuteOfDay: Int get() = hour * 60 + minute
+}
+
+/** Standaardtijdstippen: aan het eind van elk dagdeel. */
+val DEFAULT_DAY_PART_REMINDERS: Map<TimeOfDay, DayPartReminder> = mapOf(
+    TimeOfDay.OCHTEND to DayPartReminder(hour = 12),
+    TimeOfDay.MIDDAG to DayPartReminder(hour = 17),
+    TimeOfDay.AVOND to DayPartReminder(hour = 21),
+)
+
 /** Iets dat je per dagdeel met een cijfer van 0 t/m 10 bijhoudt, bijv. pijn of energie. */
 @Serializable
 data class Metric(
@@ -115,9 +132,13 @@ val DEFAULT_ACTIVITIES = listOf(
 
 @Serializable
 data class Settings(
+    /** Hoofdschakelaar voor alle herinneringen. */
     val reminderEnabled: Boolean = true,
+    /** Tijdstip van de enige herinnering uit oudere versies; nu gelijk aan die van de middag. */
     val reminderHour: Int = 17,
     val reminderMinute: Int = 0,
+    /** Herinnering per dagdeel. null = nog niet gemigreerd; zie [normalized]. */
+    val dayPartReminders: Map<TimeOfDay, DayPartReminder>? = null,
     /** ISO-dagnummers: 1 = maandag ... 7 = zondag */
     val workdays: List<Int> = listOf(1, 2, 3, 4, 5),
     val fullDayHours: Double = 8.0,
@@ -138,6 +159,12 @@ data class Settings(
     val allMetrics: List<Metric> get() = metrics.orEmpty()
     val activeMetrics: List<Metric> get() = allMetrics.filter { !it.archived }
 
+    fun reminderFor(time: TimeOfDay): DayPartReminder =
+        dayPartReminders?.get(time) ?: DEFAULT_DAY_PART_REMINDERS.getValue(time)
+
+    fun withReminder(time: TimeOfDay, reminder: DayPartReminder): Settings =
+        copy(dayPartReminders = TimeOfDay.entries.associateWith { reminderFor(it) } + (time to reminder))
+
     fun activityName(id: String): String? = allActivityTypes.firstOrNull { it.id == id }?.name
     fun metric(id: String): Metric? = allMetrics.firstOrNull { it.id == id }
 
@@ -156,14 +183,27 @@ data class Settings(
                 add(ActivityType(LAB_ACTIVITY_ID, LAB_ACTIVITY_NAME))
             }
         }
-        val normalized = copy(activityTypes = types, metrics = metrics ?: DEFAULT_METRICS)
+        // De middag neemt het tijdstip over van de ene herinnering uit oudere versies.
+        val reminders = TimeOfDay.entries.associateWith { time ->
+            dayPartReminders?.get(time)
+                ?: if (time == TimeOfDay.MIDDAG) DayPartReminder(hour = reminderHour, minute = reminderMinute)
+                else DEFAULT_DAY_PART_REMINDERS.getValue(time)
+        }
+        val normalized = copy(activityTypes = types, metrics = metrics ?: DEFAULT_METRICS, dayPartReminders = reminders)
         return normalized.withLegacyFields()
     }
 
     /**
      * Houdt [activities] gelijk aan de actieve activiteiten, voor oudere app-versies. Labwerk hoort
-     * daar niet bij: oudere versies hebben er een eigen schakelaar voor.
+     * daar niet bij: oudere versies hebben er een eigen schakelaar voor. Oudere versies kennen één
+     * herinnering; die krijgt het tijdstip van de middag.
      */
-    fun withLegacyFields(): Settings =
-        copy(activities = activeActivityTypes.filter { it.id != LAB_ACTIVITY_ID }.map { it.name })
+    fun withLegacyFields(): Settings {
+        val afternoon = reminderFor(TimeOfDay.MIDDAG)
+        return copy(
+            activities = activeActivityTypes.filter { it.id != LAB_ACTIVITY_ID }.map { it.name },
+            reminderHour = afternoon.hour,
+            reminderMinute = afternoon.minute,
+        )
+    }
 }

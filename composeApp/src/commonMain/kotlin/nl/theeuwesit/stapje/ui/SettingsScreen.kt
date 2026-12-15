@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import nl.theeuwesit.stapje.model.Settings
+import nl.theeuwesit.stapje.model.TimeOfDay
 import nl.theeuwesit.stapje.reminder.ReminderController
 
 /** Privacyverklaring op de website (composeApp/src/wasmJsMain/resources/privacy.html). */
@@ -50,7 +51,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     accountSection: (@Composable () -> Unit)? = null,
 ) {
-    var showTimePicker by remember { mutableStateOf(false) }
+    var editingTime by remember { mutableStateOf<TimeOfDay?>(null) }
 
     Scaffold(
         topBar = {
@@ -71,12 +72,12 @@ fun SettingsScreen(
             ) {
                 accountSection?.invoke()
 
-                Section("Herinnering") {
+                Section("Herinneringen") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Dagelijkse herinnering", style = MaterialTheme.typography.titleSmall)
+                            Text("Herinneringen per dagdeel", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Alleen op werkdagen die je nog niet hebt ingevuld",
+                                "Alleen op werkdagen, en alleen als je dat dagdeel nog niet hebt ingevuld",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -88,10 +89,20 @@ fun SettingsScreen(
                     }
 
                     if (settings.reminderEnabled) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Tijdstip", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            OutlinedButton(onClick = { showTimePicker = true }) {
-                                Text(formatTime(settings.reminderHour, settings.reminderMinute))
+                        TimeOfDay.entries.forEach { time ->
+                            val reminder = settings.reminderFor(time)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(time.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                OutlinedButton(onClick = { editingTime = time }, enabled = reminder.enabled) {
+                                    Text(formatTime(reminder.hour, reminder.minute))
+                                }
+                                Switch(
+                                    checked = reminder.enabled,
+                                    onCheckedChange = { onChange(settings.withReminder(time, reminder.copy(enabled = it))) },
+                                )
                             }
                         }
 
@@ -126,7 +137,7 @@ fun SettingsScreen(
 
                         if (isWeb) {
                             Text(
-                                "Let op: in de browser komt de herinnering alleen als deze pagina open staat " +
+                                "Let op: in de browser komen herinneringen alleen als deze pagina open staat " +
                                     "(bijvoorbeeld in een vastgezet tabblad). De Android-app herinnert je altijd.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,23 +167,24 @@ fun SettingsScreen(
         }
     }
 
-    if (showTimePicker) {
+    editingTime?.let { time ->
+        val reminder = settings.reminderFor(time)
         val pickerState = rememberTimePickerState(
-            initialHour = settings.reminderHour,
-            initialMinute = settings.reminderMinute,
+            initialHour = reminder.hour,
+            initialMinute = reminder.minute,
             is24Hour = true,
         )
         AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            title = { Text("Tijdstip herinnering") },
+            onDismissRequest = { editingTime = null },
+            title = { Text("Herinnering ${time.label.lowercase()}") },
             text = { TimePicker(state = pickerState) },
             confirmButton = {
                 TextButton(onClick = {
-                    onChange(settings.copy(reminderHour = pickerState.hour, reminderMinute = pickerState.minute))
-                    showTimePicker = false
+                    onChange(settings.withReminder(time, reminder.copy(hour = pickerState.hour, minute = pickerState.minute)))
+                    editingTime = null
                 }) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Annuleren") } },
+            dismissButton = { TextButton(onClick = { editingTime = null }) { Text("Annuleren") } },
         )
     }
 }

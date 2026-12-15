@@ -129,7 +129,7 @@ private fun PermissionBanner(reminders: ReminderController) {
             Text("Herinneringen staan nog uit", style = MaterialTheme.typography.titleSmall)
             Text(
                 reminders.permissionNote
-                    ?: "Sta meldingen toe, dan krijg je een seintje als je een werkdag nog niet hebt ingevuld.",
+                    ?: "Sta meldingen toe, dan krijg je 's ochtends, 's middags en 's avonds een seintje als je dat dagdeel nog niet hebt ingevuld.",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (reminders.canRequestPermission) {
