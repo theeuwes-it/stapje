@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Back-up op Android 11 en ouder; zie data_extraction_rules.xml voor nieuwere versies.
+    Alleen de ingevulde dagen en instellingen, niet de inlogsessie, en alleen in een versleutelde back-up.
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="stapje.xml" requireFlags="clientSideEncryption" />
+</full-backup-content>

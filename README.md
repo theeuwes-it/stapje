@@ -93,7 +93,9 @@ Zolang de app in de Play Console nog nooit gepubliceerd is, accepteert Google al
 
 Voeg bij *Supabase → Authentication → URL Configuration → Redirect URLs* ook `https://theeuwes-it.github.io/stapje/account-verwijderen.html` toe. Anders stuurt Supabase je na het inloggen naar de app in plaats van terug naar de pagina. De pagina haalt de Supabase-gegevens uit `supabase-config.js`, dat de build maakt uit dezelfde variabelen als de app.
 
-De job draait in de GitHub-omgeving `play-store`. Wil je elke upload eerst goedkeuren, zet dan bij *Settings → Environments → play-store* een *Required reviewer* aan.
+De job draait in de GitHub-omgeving `play-store`. **Beperk die omgeving tot `main`:** zet bij *Settings → Environments → play-store → Deployment branches and tags* de keuze op *Selected branches and tags* en voeg `main` toe. De workflow controleert dat zelf ook, maar wie schrijfrechten heeft, kan het workflowbestand op een andere branch aanpassen en die met *Run workflow* starten. Alleen de omgevingsregel voorkomt dat de uploadsleutel en het serviceaccount dan bij die code komen. Wil je elke upload eerst goedkeuren, zet dan ook een *Required reviewer* aan.
+
+De workflow geeft elke job alleen de rechten die hij nodig heeft: `build` (ook voor pull requests) mag alleen lezen, alleen `deploy` mag naar GitHub Pages schrijven.
 
 ## Goed om te weten
 
@@ -104,7 +106,11 @@ De job draait in de GitHub-omgeving `play-store`. Wil je elke upload eerst goedk
 
 ## Synchronisatie (Supabase + Google-login)
 
-Hoe het werkt: elke dag en de instellingen krijgen een tijdstempel. Bij het synchroniseren wint per dag de nieuwste wijziging, en verwijderde dagen worden op alle apparaten verwijderd. Er wordt gesynchroniseerd:
+Hoe het werkt: elke dag en de instellingen krijgen een tijdstempel. Bij het synchroniseren wint per dag de nieuwste wijziging, en verwijderde dagen worden op alle apparaten verwijderd.
+
+De gegevens op een apparaat horen bij het account waarmee ze voor het eerst zijn gesynchroniseerd. Logt er op hetzelfde apparaat iemand in met een ander account, dan synchroniseert de app niet. Hij vraagt eerst of de gegevens naar dit account moeten, of het apparaat gewist moet worden, of dat je weer uitlogt. Bij het uitloggen kun je de gegevens op het apparaat laten wissen; de app stuurt dan eerst de laatste wijzigingen naar de server.
+
+Er wordt gesynchroniseerd:
 - na inloggen,
 - na elke wijziging,
 - als de app weer op de voorgrond komt,
@@ -113,7 +119,7 @@ Hoe het werkt: elke dag en de instellingen krijgen een tijdstempel. Bij het sync
 
 Eenmalig instellen:
 
-1. **Database.** Voer de bestanden in `supabase/migrations/` op volgorde uit in de SQL-editor van je Supabase-project, of met `supabase db push`. Dit maakt `day_entries` en `user_settings` aan, met Row Level Security: iedereen ziet alleen zijn eigen gegevens.
+1. **Database.** Voer de bestanden in `supabase/migrations/` op volgorde uit in de SQL-editor van je Supabase-project, of met `supabase db push`. Dit maakt `day_entries` en `user_settings` aan, met Row Level Security: iedereen ziet alleen zijn eigen gegevens. `20261218000000_input_limits.sql` begrenst wat een account kan opslaan (lengte van teksten, scores 0 t/m 10, maximaal 10.000 dagen en 20 MB per account) en zorgt dat de hulpfuncties niet zonder inloggen aan te roepen zijn. Voldoen bestaande rijen niet aan een grens, dan meldt de migratie dat en geldt die grens alleen voor nieuwe wijzigingen.
 2. **Google Cloud.** Ga naar *APIs & Services → Credentials* en maak een *OAuth client ID* van het type **Web application** aan.
    - Bij *Authorized redirect URIs* zet je `https://<jouw-project>.supabase.co/auth/v1/callback`.
 3. **Supabase → Authentication → Sign In / Providers → Google.** Zet de provider aan en vul het client ID en secret uit stap 2 in.

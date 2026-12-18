@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Back-up en overzetten naar een nieuw toestel (Android 12 en nieuwer).
+    Alleen de ingevulde dagen en instellingen (stapje.xml) gaan mee. De inlogsessie van Supabase en
+    andere bestanden niet: wie een back-up terugzet, logt opnieuw in.
+    Naar de cloud alleen als de back-up end-to-end versleuteld is (schermvergrendeling ingesteld),
+    want het zijn gezondheidsgegevens.
+-->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="sharedpref" path="stapje.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="stapje.xml" />
+    </device-transfer>
+</data-extraction-rules>
