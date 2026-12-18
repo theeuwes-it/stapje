@@ -99,7 +99,11 @@ fun App(platform: Platform, openTodaySignal: Int = 0, resumeSignal: Int = 0) {
                 AccountSection(
                     sync = sync,
                     onSignIn = { scope.launch { sync.signIn() } },
-                    onSignOut = { scope.launch { sync.signOut() } },
+                    onSignOut = { wipeLocal ->
+                        scope.launch {
+                            if (sync.signOut(syncFirst = wipeLocal) && wipeLocal) state.clearLocalData()
+                        }
+                    },
                     onSyncNow = ::syncInBackground,
                     onDeleteAccount = { wipeLocal ->
                         scope.launch {
@@ -117,6 +121,19 @@ fun App(platform: Platform, openTodaySignal: Int = 0, resumeSignal: Int = 0) {
         }
 
     AppTheme {
+        val conflict = sync?.accountConflict
+        if (sync != null && conflict != null) {
+            AccountConflictDialog(
+                conflict = conflict,
+                signedInAs = sync.email,
+                onKeep = { scope.launch { if (sync.keepLocalDataForThisAccount()) state.reload() } },
+                onWipe = {
+                    state.clearLocalData()
+                    scope.launch { if (sync.continueAfterLocalDataWiped()) state.reload() }
+                },
+                onSignOut = { scope.launch { sync.signOut() } },
+            )
+        }
         when (val s = screen) {
             Screen.Home -> HomeScreen(
                 state = state,

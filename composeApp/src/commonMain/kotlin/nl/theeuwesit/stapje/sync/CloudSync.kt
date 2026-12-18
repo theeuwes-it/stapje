@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import nl.theeuwesit.stapje.data.AccountOwner
 import nl.theeuwesit.stapje.data.Repository
 import nl.theeuwesit.stapje.model.ActivityLog
 import nl.theeuwesit.stapje.model.DayEntry
@@ -186,8 +187,20 @@ object CloudSync {
     private fun localTime(date: String, entries: Map<String, DayEntry>, tombstones: Map<String, Long>): Long =
         maxOf(entries[date]?.updatedAt ?: -1L, tombstones[date] ?: -1L)
 
-    /** @return true als er lokaal iets veranderd is. Gooit een exception bij netwerk-/serverfouten. */
+    /**
+     * @return true als er lokaal iets veranderd is. Gooit een exception bij netwerk-/serverfouten, en
+     *   [AccountMismatchException] (zonder iets te synchroniseren) als de gegevens op dit apparaat bij
+     *   een ander account horen.
+     */
     suspend fun sync(client: SupabaseClient, repo: Repository): Boolean {
+        // 0. Horen de gegevens op dit apparaat bij het ingelogde account?
+        val user = client.auth.currentUserOrNull() ?: throw IllegalStateException("Niet ingelogd")
+        when (val decision = AccountBinding.decide(repo.accountOwner(), user.id, repo.hasLocalData())) {
+            AccountBinding.Decision.Sync -> Unit
+            AccountBinding.Decision.Adopt -> repo.setAccountOwner(AccountOwner(user.id, user.email))
+            is AccountBinding.Decision.Conflict -> throw AccountMismatchException(decision.otherEmail)
+        }
+
         // 1. Momentopname van lokaal en ophalen van de server.
         val entries = repo.loadEntries()
         val tombstones = repo.loadTombstones()
