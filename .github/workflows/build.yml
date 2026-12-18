@@ -11,14 +11,16 @@ on:
         options: [internal, alpha, beta, production]
         default: internal
 
+# Standaard alleen lezen. Jobs die meer nodig hebben, krijgen dat zelf (zie deploy).
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
+  # Draait ook voor pull requests en elke branch, en voert de buildscripts uit: geen schrijfrechten.
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -45,6 +47,9 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -54,12 +59,15 @@ jobs:
 
   # Ondertekende release-bundle bouwen en naar Google Play uploaden.
   # Draait alleen als de repository-variabele PLAY_UPLOAD_ENABLED op 'true' staat (zie README),
-  # en alleen bij een push naar main of een handmatige run.
+  # en alleen vanaf main: bij een push of een handmatige run.
+  # Let op: deze voorwaarde staat in het workflowbestand zelf, dus wie op een andere branch dit bestand
+  # aanpast, kan hem weghalen. De echte bescherming van de secrets is de omgeving play-store: zet daar
+  # Deployment branches op alleen main (zie README).
   play-store:
     if: >-
       vars.PLAY_UPLOAD_ENABLED == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: read
