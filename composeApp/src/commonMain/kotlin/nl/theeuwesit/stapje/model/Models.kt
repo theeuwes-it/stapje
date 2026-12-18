@@ -74,6 +74,17 @@ data class ActivityType(
     val archived: Boolean = false,
 )
 
+/**
+ * Maximale lengte van tekstvelden. De database heeft eigen, ruimere grenzen
+ * (supabase/migrations/20261218000000_input_limits.sql); houd deze er ruim onder.
+ */
+object InputLimits {
+    const val NOTE = 2000
+    const val DESCRIPTION = 500
+    const val NAME = 60
+    const val LABEL = 60
+}
+
 @OptIn(ExperimentalUuidApi::class)
 fun newId(): String = Uuid.random().toString()
 

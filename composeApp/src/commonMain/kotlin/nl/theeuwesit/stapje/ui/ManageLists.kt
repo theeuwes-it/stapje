@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import nl.theeuwesit.stapje.model.ActivityType
+import nl.theeuwesit.stapje.model.InputLimits
 import nl.theeuwesit.stapje.model.Metric
 import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.model.newId
@@ -61,7 +62,7 @@ fun ActivitiesSection(settings: Settings, onChange: (Settings) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = newName,
-                onValueChange = { newName = it },
+                onValueChange = { newName = it.take(InputLimits.NAME) },
                 label = { Text("Nieuwe activiteit") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
@@ -213,7 +214,7 @@ private fun NameDialog(
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = { name = it.take(InputLimits.NAME) },
                 label = { Text("Naam") },
                 singleLine = true,
                 isError = taken,
@@ -247,7 +248,7 @@ private fun MetricDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it.take(InputLimits.NAME) },
                     label = { Text("Naam, bijv. Slaap") },
                     singleLine = true,
                     isError = taken,
@@ -256,14 +257,14 @@ private fun MetricDialog(
                 )
                 OutlinedTextField(
                     value = low,
-                    onValueChange = { low = it },
+                    onValueChange = { low = it.take(InputLimits.LABEL) },
                     label = { Text("Tekst bij 0 (optioneel)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = high,
-                    onValueChange = { high = it },
+                    onValueChange = { high = it.take(InputLimits.LABEL) },
                     label = { Text("Tekst bij 10 (optioneel)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),

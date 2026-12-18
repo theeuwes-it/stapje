@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import nl.theeuwesit.stapje.model.ActivityLog
 import nl.theeuwesit.stapje.model.DayEntry
 import nl.theeuwesit.stapje.model.DayPart
+import nl.theeuwesit.stapje.model.InputLimits
 import nl.theeuwesit.stapje.model.Settings
 import nl.theeuwesit.stapje.model.TimeOfDay
 import kotlin.math.roundToInt
@@ -362,7 +363,7 @@ fun EntryScreen(
                 // 5. Notitie
                 OutlinedTextField(
                     value = note,
-                    onValueChange = { note = it },
+                    onValueChange = { note = it.take(InputLimits.NOTE) },
                     label = { Text("Notitie (optioneel)") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
@@ -440,7 +441,7 @@ private fun ActivityDetails(
             }
             OutlinedTextField(
                 value = log.description,
-                onValueChange = { v -> onChange { it.copy(description = v) } },
+                onValueChange = { v -> onChange { it.copy(description = v.take(InputLimits.DESCRIPTION)) } },
                 label = { Text("Omschrijving (optioneel)") },
                 modifier = Modifier.fillMaxWidth(),
             )
